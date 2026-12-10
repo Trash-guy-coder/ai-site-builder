@@ -52,38 +52,31 @@
 1. 打开 [`https://www.renmindeai.com`](https://www.renmindeai.com) 注册账号并开通 **「AI合伙人」**。
 2. 确认能正常打开分站后台 [`https://www.renmindeai.com/user/business/index`](https://www.renmindeai.com/user/business/index)（如上方案例图 2 所示）。
 
-### 第 2 步：一键安装本技能到你的 AI 工具
+### 第 2 步：加载本技能到你的 AI 工具（两种方式任选）
 
-任选你正在使用的工具（直接 `git clone` 或在 [Releases](https://github.com/Trash-guy-coder/ai-site-builder/releases) 下载 `ai-site-builder.zip` 解压到对应目录即可）：
-
-- **Codex**：
-  ```bash
-  git clone https://github.com/Trash-guy-coder/ai-site-builder.git ~/.codex/skills/ai-site-builder
-  ```
-- **Antigravity（含 Orca）**：
-  ```bash
-  git clone https://github.com/Trash-guy-coder/ai-site-builder.git ~/.agents/skills/ai-site-builder
-  ```
-- **DeepSeek Harness**：
-  ```bash
-  git clone https://github.com/Trash-guy-coder/ai-site-builder.git ~/.skills/ai-site-builder
-  ```
-- **WorkBuddy**：
-  下载本仓库 ZIP（或 clone 到本地）后，在 WorkBuddy 技能管理中直接导入 `ai-site-builder` 文件夹（或放入工作区 `skills/ai-site-builder`）。
-- **Claude Code / Cursor / OpenClaw**：
-  分别放入 `~/.claude/skills/ai-site-builder`、`~/.cursor/skills/ai-site-builder` 或 `~/.openclaw/skills/ai-site-builder`。
+- **方式 A（小白最省事｜免安装）**：在 [Releases](https://github.com/Trash-guy-coder/ai-site-builder/releases) 下载 `ai-site-builder.zip` 解压后，**直接把整个 `ai-site-builder` 文件夹（或里面的 `SKILL.md`）拖进 Codex / Antigravity / DeepSeek Harness / WorkBuddy 聊天框**，然后粘贴下方第 3 步的**激活 Prompt** 发送即可直接执行！
+- **方式 B（永久安装｜适合长期复用）**：直接 `git clone` 到对应工具技能目录：
+  - **Codex**：`git clone https://github.com/Trash-guy-coder/ai-site-builder.git ~/.codex/skills/ai-site-builder`
+  - **Antigravity（含 Orca）**：`git clone https://github.com/Trash-guy-coder/ai-site-builder.git ~/.agents/skills/ai-site-builder`
+  - **DeepSeek Harness**：`git clone https://github.com/Trash-guy-coder/ai-site-builder.git ~/.skills/ai-site-builder`
+  - **WorkBuddy**：在 WorkBuddy 技能管理中直接导入 `ai-site-builder` 文件夹（或放入工作区 `skills/ai-site-builder`）
+  - **Claude Code / Cursor / OpenClaw**：分别放入 `~/.claude/skills/ai-site-builder`、`~/.cursor/skills/ai-site-builder` 或 `~/.openclaw/skills/ai-site-builder`
 
 > 更多安装路径与自动模式探测说明，详见 [references/platform-install.md](references/platform-install.md) 与 [小白使用说明.md](小白使用说明.md)。
 
-### 第 3 步：复制一句话发给 AI，立刻开始建站
+### 第 3 步：复制「激活 Prompt」发给 AI，立刻开始建站
 
-直接把下面这句话里的店名改成你自己的，发给 AI 即可开工：
+拖入技能文件夹（或已安装技能）后，直接复制下面激活 Prompt 改一下店名发送即可开工：
 
-> 「用 ai-site-builder 技能帮我建一个 AI 会员代理分站，我的店铺名叫 **星辰AI营业厅**，其他全部用省心默认方案！」
+```text
+请严格阅读并执行我拖入的 ai-site-builder 技能（SKILL.md 及其同目录 scripts/、references/、templates/），按标准流程帮我从 0 到 1 搭建我的 AI 会员代理分站：
+1. 店铺名称：星辰AI营业厅（请替换成你想起的名字）
+2. 域名与定价：帮我按店名生成关键词查可用域名；定价采用标准推荐档（balanced），其余设置全部走默认省心方案
+3. 执行方式：自动探测当前环境（优先用浏览器/Computer Use 全自动对照填写网页，否则自动走零依赖 Node 脚本 + F12 批处理）
+4. 安全停顿：涉及登录分站后台和购买域名付款时，请明确停下来由我本人操作；我买完域名回复「已完成」后，请你继续自动完成域名绑定、DNS/301/免费防护配置与上线红绿灯体检！
+```
 
-想自定义利润档位或域名关键词也可以直接说：
-
-> 「用 ai-site-builder 技能帮我建 AI 会员分站，店名叫 **小宇AI营业厅**，定价选 **高毛利稳赚档**（或 **薄利走量档** / **自定义整体加 15%**），帮我查含 `xiaoyu` 的 `.com`/`.cc` 域名，保留官方在线客服，公告里顺便留我的微信 `xiaoyu_ai`。」
+> 如需自选利润档位（高毛利稳赚档 / 薄利走量档 / 自定义百分比）或指定域名关键词、个人微信号，完整自定义版激活 Prompt 见 [小白使用说明.md](小白使用说明.md)。
 
 ---
 
