@@ -1,0 +1,55 @@
+{
+  "schemaVersion": "1.0.0",
+  "defaults": {
+    "shopName": "星光AI营业厅",
+    "templateStyle": "跟随主站模板",
+    "defaultMarkup": ["10%", "10%", "7%", "5%"],
+    "keepOfficialSupport": true,
+    "switches": {
+      "showMasterProducts": true,
+      "showMemberLevelPrices": true,
+      "showOnlineSupport": true
+    }
+  },
+  "store": {
+    "shopName": "{{SHOP_NAME}}",
+    "siteTitle": "{{SHOP_NAME}} - GPT / Gemini / Claude / Grok / Cursor AI 会员自助发卡",
+    "templateStyle": "跟随主站模板",
+    "seoKeywords": "{{SHOP_NAME}},ChatGPT Plus,Claude Pro,Gemini Pro,Grok,Cursor,AI会员,自助发卡,24小时自动发货",
+    "seoDescription": "{{SHOP_NAME}}提供 ChatGPT、Claude、Gemini、Grok、Cursor 等主流 AI 会员与成品账号 24 小时自助发卡服务，透明阶梯会员价，支持补差价升级与稳定售后保障。",
+    "noticeHtml": "<div style=\"line-height:1.8;font-size:14px;\"><p><strong>欢迎来到 {{SHOP_NAME}}！全站支持 24 小时自助下单与自动发货。</strong></p><p><strong>一、下单与发货说明</strong><br/>1. 选好商品与规格后直接下单，支付成功页面自动展示卡密/账号与使用教程。<br/>2. 下单前请务必阅读商品详情页的质保范围与登录注意事项；标价 9999 元的规格为图文说明占位，请勿拍付。</p><p><strong>二、会员补差价升级福利（长期有效）</strong><br/>• <strong>普通会员（免费注册）</strong>：登录即可查看历史订单并享受会员基础价。<br/>• <strong>高级会员（¥68）</strong>：高频自用首选，全站立享进阶会员折扣，几单即可回本。<br/>• <strong>AI合伙人（¥199，支持从高级会员补差价升级）</strong>：享全站最低合伙人底价，并<strong>免费获赠同款独立分站与顶级分销权限</strong>，自用更省、推广赚差价！</p><p><strong>三、售后与客服支持</strong><br/>{{OFFICIAL_SUPPORT_TIP}}{{CUSTOM_CONTACT_BLOCK}}</p></div>",
+    "footerIntro": "{{SHOP_NAME}}｜24小时全自动AI会员发卡平台，明码标价、补差价升级、省心售后保障。",
+    "icpBeian": ""
+  },
+  "supportSnippets": {
+    "officialEnabled": "使用或发货遇到任何问题，请直接点击页面右下角「在线客服」联系专业售后团队处理。",
+    "officialDisabled": "使用或发货遇到任何问题，请通过下方站长联系方式联系处理。",
+    "customContactPrefix": "<br/>站长直联："
+  },
+  "memberLevels": {
+    "upgradeMode": "补差价升级",
+    "tiers": [
+      {
+        "index": 0,
+        "name": "普通会员",
+        "upgradePrice": "0.00",
+        "grantDistribution": false,
+        "benefitsHtml": "<div style=\"line-height:1.8;\"><p><strong>普通会员专属权益（免费注册即享）：</strong></p><ul><li>免费注册账号，永久保存历史订单与卡密记录，不怕丢失；</li><li>享全站普通会员专属价格，下单即享 24 小时自动发货；</li><li>支持随时按<strong>补差价</strong>方式平滑升级至高级会员或 AI 合伙人。</li></ul></div>"
+      },
+      {
+        "index": 1,
+        "name": "高级会员",
+        "upgradePrice": "68.00",
+        "grantDistribution": false,
+        "benefitsHtml": "<div style=\"line-height:1.8;\"><p><strong>高级会员专属权益（高频自用推荐）：</strong></p><ul><li>全站热门 AI 会员（GPT / Claude / Gemini / Grok / Cursor 等）立享更高阶折扣价；</li><li>覆盖高频月卡与成品号采购需求，自用几单即可轻松回本；</li><li>后续升级 AI 合伙人仅需<strong>补差价 ¥131</strong>，不花冤枉钱。</li></ul></div>"
+      },
+      {
+        "index": 2,
+        "name": "AI合伙人",
+        "upgradePrice": "199.00",
+        "grantDistribution": true,
+        "benefitsHtml": "<div style=\"line-height:1.8;\"><p><strong>AI合伙人专属权益（全站最低价 + 独立分站创业）：</strong></p><ul><li>享全站最高等级折扣与最低合伙人专享价，团队/重度自用最划算；</li><li><strong>购买后自动赠送顶级分销权限</strong>，可免费搭建同款独立域名 AI 会员发卡分站；</li><li>自主定价、24 小时自动发货、官方客服兜底售后，轻松开启副业变现！</li></ul></div>"
+      }
+    ]
+  }
+}
