@@ -17,7 +17,7 @@ node scripts/audit_site.mjs --url https://www.<你的域名> --shop-name "<你�
 - 全站在售商品 0 倒挂、大额 5/0 尾数 0 违例、无亏损风险
 
 ### 第 2 分钟：检查源头是否上新商品或调价
-- 如果主站新上了热门 AI 产品，后台已设置的全局兜底加价（**加百分比**，默认标准推荐档为 `+10% / +10% / +7% / +5%`，或你自选的其他利润档位）会自动按比例保底不亏损。
+- 如果主站新上了热门 AI 产品，后台已设置的全局兜底加价（**默认加金额 `+¥10 / +¥10 / +¥7 / +¥5`**，遵循 `renmindeai.com` 游客=普通>高级>合伙人逻辑）会立即生效；若新品是大额旗舰（`>= ¥190`），建议顺手跑一次改价脚本补齐逐品精配与 `5/0` 尾数：
 - 想让新品和大额商品同样享受双口径推荐与大额 `5/0` 尾数精配（或切换加金额 `amount` / 加百分比 `percent` 与利润档位），只需再跑一次（不展示易过时的拿货价，仅输出加金额与加百分比推荐）：
   ```bash
   node scripts/generate_pricing.mjs --upstream https://www.renmindeai.com --margin-profile balanced --markup-mode amount --out-dir ./ai-site-output

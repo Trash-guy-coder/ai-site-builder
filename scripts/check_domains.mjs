@@ -5,6 +5,11 @@
  * 输出可用性表格、常见价格区间参考、Spaceship 中文站（https://www.spaceship.com/zh/）购域入口与零付费避坑提醒。
  */
 
+import http from 'node:http';
+import https from 'node:https';
+import tls from 'node:tls';
+import { execFileSync } from 'node:child_process';
+
 const SPACESHIP_ZH_URL = 'https://www.spaceship.com/zh/';
 
 const FALLBACK_RDAP_BASES = {
@@ -91,18 +96,157 @@ function sanitizeLabel(raw) {
   return s;
 }
 
+let cachedProxyUrl;
+function detectHttpProxyUrl() {
+  if (cachedProxyUrl !== undefined) return cachedProxyUrl;
+  const envVal =
+    process.env.HTTPS_PROXY ||
+    process.env.https_proxy ||
+    process.env.HTTP_PROXY ||
+    process.env.http_proxy ||
+    process.env.ALL_PROXY ||
+    process.env.all_proxy ||
+    '';
+  let raw = String(envVal).trim();
+  if (!raw && process.platform === 'win32') {
+    try {
+      const out = execFileSync(
+        'reg',
+        ['query', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings'],
+        { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }
+      );
+      if (/ProxyEnable\s+REG_DWORD\s+0x1/i.test(out)) {
+        const m = out.match(/ProxyServer\s+REG_SZ\s+([^\r\n]+)/i);
+        if (m) raw = m[1].trim();
+      }
+    } catch {
+      // ignore
+    }
+  }
+  if (!raw) {
+    cachedProxyUrl = null;
+    return null;
+  }
+  if (raw.includes('=') && raw.includes(';')) {
+    const parts = Object.fromEntries(
+      raw.split(';').map((s) => s.split('=').map((x) => x.trim())).filter((p) => p.length === 2)
+    );
+    raw = parts.https || parts.http || '';
+  }
+  if (raw && !/^https?:\/\//i.test(raw)) {
+    if (/^socks/i.test(raw)) {
+      cachedProxyUrl = null;
+      return null;
+    }
+    raw = `http://${raw}`;
+  }
+  cachedProxyUrl = raw || null;
+  return cachedProxyUrl;
+}
+
+function requestViaHttpProxy(targetUrl, proxyUrl, options = {}, timeoutMs = 8000) {
+  return new Promise((resolve, reject) => {
+    const target = new URL(targetUrl);
+    const proxy = new URL(proxyUrl);
+    const headers = { ...(options.headers || {}) };
+    const auth = proxy.username
+      ? `Basic ${Buffer.from(`${decodeURIComponent(proxy.username)}:${decodeURIComponent(proxy.password)}`).toString('base64')}`
+      : null;
+
+    if (target.protocol === 'https:') {
+      const connectReq = http.request({
+        host: proxy.hostname,
+        port: Number(proxy.port) || 80,
+        method: 'CONNECT',
+        path: `${target.hostname}:${Number(target.port) || 443}`,
+        headers: auth ? { 'Proxy-Authorization': auth } : {}
+      });
+      connectReq.setTimeout(timeoutMs, () => {
+        connectReq.destroy(new Error('proxy connect timeout'));
+      });
+      connectReq.on('error', reject);
+      connectReq.on('connect', (res, socket) => {
+        if (res.statusCode !== 200) {
+          socket.destroy();
+          reject(new Error(`proxy CONNECT HTTP ${res.statusCode}`));
+          return;
+        }
+        const tlsSocket = tls.connect({ socket, servername: target.hostname });
+        const req = https.request(
+          {
+            hostname: target.hostname,
+            port: Number(target.port) || 443,
+            path: `${target.pathname}${target.search}`,
+            method: options.method || 'GET',
+            headers,
+            createConnection: () => tlsSocket
+          },
+          (resp) => {
+            const chunks = [];
+            resp.on('data', (c) => chunks.push(c));
+            resp.on('end', () => {
+              const body = Buffer.concat(chunks).toString('utf8');
+              resolve({
+                ok: resp.statusCode >= 200 && resp.statusCode < 300,
+                status: resp.statusCode,
+                headers: { get: (k) => resp.headers[String(k).toLowerCase()] ?? null },
+                text: async () => body,
+                json: async () => JSON.parse(body)
+              });
+            });
+          }
+        );
+        req.setTimeout(timeoutMs, () => req.destroy(new Error('request timeout')));
+        req.on('error', reject);
+        req.end();
+      });
+      connectReq.end();
+    } else {
+      const req = http.request(
+        {
+          host: proxy.hostname,
+          port: Number(proxy.port) || 80,
+          method: options.method || 'GET',
+          path: targetUrl,
+          headers: { ...headers, Host: target.host, ...(auth ? { 'Proxy-Authorization': auth } : {}) }
+        },
+        (resp) => {
+          const chunks = [];
+          resp.on('data', (c) => chunks.push(c));
+          resp.on('end', () => {
+            const body = Buffer.concat(chunks).toString('utf8');
+            resolve({
+              ok: resp.statusCode >= 200 && resp.statusCode < 300,
+              status: resp.statusCode,
+              headers: { get: (k) => resp.headers[String(k).toLowerCase()] ?? null },
+              text: async () => body,
+              json: async () => JSON.parse(body)
+            });
+          });
+        }
+      );
+      req.setTimeout(timeoutMs, () => req.destroy(new Error('request timeout')));
+      req.on('error', reject);
+      req.end();
+    }
+  });
+}
+
 async function fetchJsonWithTimeout(url, timeoutMs = 8000) {
+  const headers = {
+    Accept: 'application/rdap+json, application/json',
+    'User-Agent': 'ai-site-builder/1.0'
+  };
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const res = await fetch(url, {
-      signal: controller.signal,
-      headers: {
-        Accept: 'application/rdap+json, application/json',
-        'User-Agent': 'ai-site-builder/1.0'
-      }
-    });
-    return res;
+    return await fetch(url, { signal: controller.signal, headers });
+  } catch (err) {
+    const proxyUrl = detectHttpProxyUrl();
+    if (proxyUrl) {
+      return await requestViaHttpProxy(url, proxyUrl, { headers }, timeoutMs);
+    }
+    throw err;
   } finally {
     clearTimeout(timer);
   }

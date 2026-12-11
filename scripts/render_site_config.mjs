@@ -165,11 +165,11 @@ ${t.benefitsHtml}
 ## 三、支付方式与全局默认加价
 
 1. **支付方式**（\`/user/business/payment\`）：确认全部开关打开（\`已开启 6 / 6 项\`）。
-2. **全局默认加价兜底（加百分比口径，不展示拿货价）**（\`/user/business/masterProducts\` → \`默认加价设置\`，输入框同时支持填纯数字加金额或带 \`%\` 加百分比）：
-   - 游客：\`${config.defaults.defaultMarkup[0]}\`
-   - ${memberLevels.tiers[0].name}：\`${config.defaults.defaultMarkup[1]}\`
-   - ${memberLevels.tiers[1].name}：\`${config.defaults.defaultMarkup[2]}\`
-   - ${memberLevels.tiers[2].name}：\`${config.defaults.defaultMarkup[3]}\`
+2. **全局默认加价兜底（默认按加金额 +¥ 填写，遵循 renmindeai.com 游客=普通>高级>合伙人逻辑，不展示拿货价）**（\`/user/business/masterProducts\` → \`默认加价设置\`，填纯数字元）：
+   - 游客：\`${config.defaults.defaultMarkup[0]}\`（+¥${config.defaults.defaultMarkup[0]}）
+   - ${memberLevels.tiers[0].name}：\`${config.defaults.defaultMarkup[1]}\`（+¥${config.defaults.defaultMarkup[1]}）
+   - ${memberLevels.tiers[1].name}：\`${config.defaults.defaultMarkup[2]}\`（+¥${config.defaults.defaultMarkup[2]}）
+   - ${memberLevels.tiers[2].name}：\`${config.defaults.defaultMarkup[3]}\`（+¥${config.defaults.defaultMarkup[3]}）
 
 ---
 

@@ -13,6 +13,10 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import http from 'node:http';
+import https from 'node:https';
+import tls from 'node:tls';
+import { execFileSync } from 'node:child_process';
 
 function printHelp() {
   console.log(`
@@ -96,18 +100,161 @@ function normalizeSiteUrl(raw) {
   };
 }
 
+let cachedProxyUrl;
+function detectHttpProxyUrl() {
+  if (cachedProxyUrl !== undefined) return cachedProxyUrl;
+  const envVal =
+    process.env.HTTPS_PROXY ||
+    process.env.https_proxy ||
+    process.env.HTTP_PROXY ||
+    process.env.http_proxy ||
+    process.env.ALL_PROXY ||
+    process.env.all_proxy ||
+    '';
+  let raw = String(envVal).trim();
+  if (!raw && process.platform === 'win32') {
+    try {
+      const out = execFileSync(
+        'reg',
+        ['query', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings'],
+        { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }
+      );
+      if (/ProxyEnable\s+REG_DWORD\s+0x1/i.test(out)) {
+        const m = out.match(/ProxyServer\s+REG_SZ\s+([^\r\n]+)/i);
+        if (m) raw = m[1].trim();
+      }
+    } catch {
+      // ignore
+    }
+  }
+  if (!raw) {
+    cachedProxyUrl = null;
+    return null;
+  }
+  if (raw.includes('=') && raw.includes(';')) {
+    const parts = Object.fromEntries(
+      raw.split(';').map((s) => s.split('=').map((x) => x.trim())).filter((p) => p.length === 2)
+    );
+    raw = parts.https || parts.http || '';
+  }
+  if (raw && !/^https?:\/\//i.test(raw)) {
+    if (/^socks/i.test(raw)) {
+      cachedProxyUrl = null;
+      return null;
+    }
+    raw = `http://${raw}`;
+  }
+  cachedProxyUrl = raw || null;
+  return cachedProxyUrl;
+}
+
+function requestViaHttpProxy(targetUrl, proxyUrl, options = {}, timeoutMs = 15000, redirectLeft = 5) {
+  return new Promise((resolve, reject) => {
+    const target = new URL(targetUrl);
+    const proxy = new URL(proxyUrl);
+    const headers = { ...(options.headers || {}) };
+    const auth = proxy.username
+      ? `Basic ${Buffer.from(`${decodeURIComponent(proxy.username)}:${decodeURIComponent(proxy.password)}`).toString('base64')}`
+      : null;
+
+    const handleResp = (resp) => {
+      const loc = resp.headers.location;
+      if (
+        options.redirect !== 'manual' &&
+        loc &&
+        resp.statusCode >= 300 &&
+        resp.statusCode < 400 &&
+        redirectLeft > 0
+      ) {
+        resp.resume();
+        const nextUrl = new URL(loc, targetUrl).toString();
+        requestViaHttpProxy(nextUrl, proxyUrl, options, timeoutMs, redirectLeft - 1).then(resolve, reject);
+        return;
+      }
+      const chunks = [];
+      resp.on('data', (c) => chunks.push(c));
+      resp.on('end', () => {
+        const body = Buffer.concat(chunks).toString('utf8');
+        resolve({
+          ok: resp.statusCode >= 200 && resp.statusCode < 300,
+          status: resp.statusCode,
+          headers: { get: (k) => resp.headers[String(k).toLowerCase()] ?? null },
+          text: async () => body,
+          json: async () => JSON.parse(body)
+        });
+      });
+    };
+
+    if (target.protocol === 'https:') {
+      const connectReq = http.request({
+        host: proxy.hostname,
+        port: Number(proxy.port) || 80,
+        method: 'CONNECT',
+        path: `${target.hostname}:${Number(target.port) || 443}`,
+        headers: auth ? { 'Proxy-Authorization': auth } : {}
+      });
+      connectReq.setTimeout(timeoutMs, () => connectReq.destroy(new Error('proxy connect timeout')));
+      connectReq.on('error', reject);
+      connectReq.on('connect', (res, socket) => {
+        if (res.statusCode !== 200) {
+          socket.destroy();
+          reject(new Error(`proxy CONNECT HTTP ${res.statusCode}`));
+          return;
+        }
+        const tlsSocket = tls.connect({ socket, servername: target.hostname });
+        const req = https.request(
+          {
+            hostname: target.hostname,
+            port: Number(target.port) || 443,
+            path: `${target.pathname}${target.search}`,
+            method: options.method || 'GET',
+            headers,
+            createConnection: () => tlsSocket
+          },
+          handleResp
+        );
+        req.setTimeout(timeoutMs, () => req.destroy(new Error('request timeout')));
+        req.on('error', reject);
+        req.end();
+      });
+      connectReq.end();
+    } else {
+      const req = http.request(
+        {
+          host: proxy.hostname,
+          port: Number(proxy.port) || 80,
+          method: options.method || 'GET',
+          path: targetUrl,
+          headers: { ...headers, Host: target.host, ...(auth ? { 'Proxy-Authorization': auth } : {}) }
+        },
+        handleResp
+      );
+      req.setTimeout(timeoutMs, () => req.destroy(new Error('request timeout')));
+      req.on('error', reject);
+      req.end();
+    }
+  });
+}
+
 async function fetchWithTimeout(url, options = {}, timeoutMs = 15000) {
+  const mergedHeaders = {
+    'User-Agent': 'ai-site-builder-audit/1.0',
+    ...(options.headers || {})
+  };
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     return await fetch(url, {
       ...options,
       signal: controller.signal,
-      headers: {
-        'User-Agent': 'ai-site-builder-audit/1.0',
-        ...(options.headers || {})
-      }
+      headers: mergedHeaders
     });
+  } catch (err) {
+    const proxyUrl = detectHttpProxyUrl();
+    if (proxyUrl) {
+      return await requestViaHttpProxy(url, proxyUrl, { ...options, headers: mergedHeaders }, timeoutMs);
+    }
+    throw err;
   } finally {
     clearTimeout(timer);
   }

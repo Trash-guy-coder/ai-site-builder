@@ -9,6 +9,10 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import http from 'node:http';
+import https from 'node:https';
+import tls from 'node:tls';
+import { execFileSync } from 'node:child_process';
 
 const AGGREGATE_CATEGORY_NAMES = new Set(['今日推荐', '最近新上产品', '热门推荐', '新品推荐']);
 const MIN_SAFE_MARGIN_PCT = 5; // 覆盖支付宝 4% 通道费并保留正毛利底线
@@ -26,8 +30,9 @@ const PROFILE_PRESETS = {
     tagline: '兼顾成交率与毛利——沿用已验证的省心防亏默认档',
     scene: '新手首选、稳健成交与利润平衡',
     globalDefaultPct: [10, 10, 7, 5],
+    globalDefaultAmount: [10, 10, 7, 5],
     recommendedMarkupDesc:
-      '加百分比兜底 +10% / +10% / +7% / +5%；加金额参考：低价小单游客 +¥5~8、中档月卡 +¥3~11、高客单月卡 +¥9~17、超大额旗舰 +¥15~65+（四档凑 5/0 尾数）',
+      '全局兜底加金额 +¥10 / +¥10 / +¥7 / +¥5（遵循 renmindeai.com 游客=普通>高级>合伙人逻辑）；逐品加金额参考：低价小单游客 +¥5~8、中档月卡 +¥3~11、高客单月卡 +¥9~17、超大额旗舰 +¥15~65+（四档凑 5/0 尾数）',
     bandRecommendations: [
       {
         band: '低价小单（试用/短卡）',
@@ -74,8 +79,9 @@ const PROFILE_PRESETS = {
     tagline: '主打低价拉新冲首单——各区间加价温和下调一档',
     scene: '新店拉新冲首单、价格竞争激烈渠道',
     globalDefaultPct: [8, 8, 6, 5],
+    globalDefaultAmount: [8, 8, 6, 5],
     recommendedMarkupDesc:
-      '加百分比兜底 +8% / +8% / +6% / +5%；加金额参考：低价小单游客 +¥3~5、中档月卡 +¥2~8、高客单月卡 +¥7~14、超大额旗舰 +¥10~50+（四档凑 5/0 尾数）',
+      '全局兜底加金额 +¥8 / +¥8 / +¥6 / +¥5；逐品加金额参考：低价小单游客 +¥3~5、中档月卡 +¥2~8、高客单月卡 +¥7~14、超大额旗舰 +¥10~50+（四档凑 5/0 尾数）',
     bandRecommendations: [
       {
         band: '低价小单（试用/短卡）',
@@ -122,8 +128,9 @@ const PROFILE_PRESETS = {
     tagline: '适合私域高信任客户、客单不敏感——各区间毛利适度上浮',
     scene: '私域/朋友圈熟客、客单不敏感高毛利',
     globalDefaultPct: [18, 15, 10, 6],
+    globalDefaultAmount: [18, 15, 10, 6],
     recommendedMarkupDesc:
-      '加百分比兜底 +18% / +15% / +10% / +6%；加金额参考：低价小单游客 +¥8~12、中档月卡 +¥4~18、高客单月卡 +¥14~28、超大额旗舰 +¥25~100+（四档凑 5/0 尾数）',
+      '全局兜底加金额 +¥18 / +¥15 / +¥10 / +¥6；逐品加金额参考：低价小单游客 +¥8~12、中档月卡 +¥4~18、高客单月卡 +¥14~28、超大额旗舰 +¥25~100+（四档凑 5/0 尾数）',
     bandRecommendations: [
       {
         band: '低价小单（试用/短卡）',
@@ -186,10 +193,10 @@ AI 会员分站双口径加价幅度推荐与批量改价工具（零依赖 Node
   --tier3-name <名称>                第3档等级名称（默认：AI合伙人）
   --help, -h                         显示帮助信息
 
-4 种利润档位说明（全档位强制覆盖 4% 支付宝通道费 >= +5%、0 倒挂、大额 5/0 尾数保护）：
-  1. balanced（推荐默认）  全局兜底 +10% / +10% / +7% / +5%   兼顾成交率与毛利
-  2. low（薄利走量抢单）   全局兜底  +8% /  +8% / +6% / +5%   低价拉新冲首单
-  3. high（高毛利稳赚）    全局兜底 +18% / +15% / +10% / +6%  私域高信任客户多赚
+4 种利润档位说明（默认按加金额 +¥ 推荐与写入，遵循 renmindeai.com 游客=普通>高级>合伙人逻辑；全档位强制覆盖 4% 支付宝通道费 >= +5%、0 倒挂、大额 5/0 尾数保护）：
+  1. balanced（推荐默认）  全局兜底 +¥10 / +¥10 / +¥7 / +¥5   兼顾成交率与毛利
+  2. low（薄利走量抢单）   全局兜底  +¥8 /  +¥8 / +¥6 / +¥5   低价拉新冲首单
+  3. high（高毛利稳赚）    全局兜底 +¥18 / +¥15 / +¥10 / +¥6  私域高信任客户多赚
   4. custom（自定义利润）  通过 --retail-margin 15 或 --custom-margins 20,16,10,6 自定义
 
 双口径加价写入说明（预览表与 JSON 始终同时给出 +¥ 与 +% 两种推荐）：
@@ -379,7 +386,11 @@ function resolveMarginProfile(opts) {
       recommendedMarkupDesc: preset.recommendedMarkupDesc,
       bandRecommendations: preset.bandRecommendations.map((b) => ({ ...b })),
       globalDefaultPct: [...preset.globalDefaultPct],
-      globalDefaultMarkup: preset.globalDefaultPct.map((v) => `${formatPctNum(v)}%`),
+      globalDefaultAmount: [...preset.globalDefaultAmount],
+      globalDefaultMarkup:
+        opts.markupMode === 'percent'
+          ? preset.globalDefaultPct.map((v) => `${formatPctNum(v)}%`)
+          : preset.globalDefaultAmount.map((v) => `${formatPctNum(v)}`),
       customInput: null,
       warnings: [],
       algorithmParams: {
@@ -480,7 +491,11 @@ function resolveMarginProfile(opts) {
     recommendedMarkupDesc,
     bandRecommendations: buildCustomBandRecommendations(effectivePct),
     globalDefaultPct: effectivePct,
-    globalDefaultMarkup: effectivePct.map((v) => `${formatPctNum(v)}%`),
+    globalDefaultAmount: effectivePct,
+    globalDefaultMarkup:
+      opts.markupMode === 'percent'
+        ? effectivePct.map((v) => `${formatPctNum(v)}%`)
+        : effectivePct.map((v) => `${formatPctNum(v)}`),
     customInput,
     warnings,
     algorithmParams: {
@@ -711,26 +726,161 @@ function assertPricingValid(basePrice, result) {
   }
 }
 
-/* ==================== 上游数据拉取与归一化 ==================== */
+/* ==================== 上游数据拉取与归一化（自动兼容直连与本机代理） ==================== */
+
+let cachedProxyUrl;
+function detectHttpProxyUrl() {
+  if (cachedProxyUrl !== undefined) return cachedProxyUrl;
+  const envVal =
+    process.env.HTTPS_PROXY ||
+    process.env.https_proxy ||
+    process.env.HTTP_PROXY ||
+    process.env.http_proxy ||
+    process.env.ALL_PROXY ||
+    process.env.all_proxy ||
+    '';
+  let raw = String(envVal).trim();
+  if (!raw && process.platform === 'win32') {
+    try {
+      const out = execFileSync(
+        'reg',
+        ['query', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings'],
+        { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }
+      );
+      if (/ProxyEnable\s+REG_DWORD\s+0x1/i.test(out)) {
+        const m = out.match(/ProxyServer\s+REG_SZ\s+([^\r\n]+)/i);
+        if (m) raw = m[1].trim();
+      }
+    } catch {
+      // ignore
+    }
+  }
+  if (!raw) {
+    cachedProxyUrl = null;
+    return null;
+  }
+  if (raw.includes('=') && raw.includes(';')) {
+    const parts = Object.fromEntries(
+      raw.split(';').map((s) => s.split('=').map((x) => x.trim())).filter((p) => p.length === 2)
+    );
+    raw = parts.https || parts.http || '';
+  }
+  if (raw && !/^https?:\/\//i.test(raw)) {
+    if (/^socks/i.test(raw)) {
+      cachedProxyUrl = null;
+      return null;
+    }
+    raw = `http://${raw}`;
+  }
+  cachedProxyUrl = raw || null;
+  return cachedProxyUrl;
+}
+
+function requestViaHttpProxy(targetUrl, proxyUrl, headers, timeoutMs = 15000) {
+  return new Promise((resolve, reject) => {
+    const target = new URL(targetUrl);
+    const proxy = new URL(proxyUrl);
+    const auth = proxy.username
+      ? `Basic ${Buffer.from(`${decodeURIComponent(proxy.username)}:${decodeURIComponent(proxy.password)}`).toString('base64')}`
+      : null;
+
+    if (target.protocol === 'https:') {
+      const connectReq = http.request({
+        host: proxy.hostname,
+        port: Number(proxy.port) || 80,
+        method: 'CONNECT',
+        path: `${target.hostname}:${Number(target.port) || 443}`,
+        headers: auth ? { 'Proxy-Authorization': auth } : {}
+      });
+      connectReq.setTimeout(timeoutMs, () => connectReq.destroy(new Error('proxy connect timeout')));
+      connectReq.on('error', reject);
+      connectReq.on('connect', (res, socket) => {
+        if (res.statusCode !== 200) {
+          socket.destroy();
+          reject(new Error(`proxy CONNECT HTTP ${res.statusCode}`));
+          return;
+        }
+        const tlsSocket = tls.connect({ socket, servername: target.hostname });
+        const req = https.request(
+          {
+            hostname: target.hostname,
+            port: Number(target.port) || 443,
+            path: `${target.pathname}${target.search}`,
+            method: 'GET',
+            headers,
+            createConnection: () => tlsSocket
+          },
+          (resp) => {
+            const chunks = [];
+            resp.on('data', (c) => chunks.push(c));
+            resp.on('end', () => {
+              const body = Buffer.concat(chunks).toString('utf8');
+              resolve({
+                ok: resp.statusCode >= 200 && resp.statusCode < 300,
+                status: resp.statusCode,
+                json: async () => JSON.parse(body)
+              });
+            });
+          }
+        );
+        req.setTimeout(timeoutMs, () => req.destroy(new Error('request timeout')));
+        req.on('error', reject);
+        req.end();
+      });
+      connectReq.end();
+    } else {
+      const req = http.request(
+        {
+          host: proxy.hostname,
+          port: Number(proxy.port) || 80,
+          method: 'GET',
+          path: targetUrl,
+          headers: { ...headers, Host: target.host, ...(auth ? { 'Proxy-Authorization': auth } : {}) }
+        },
+        (resp) => {
+          const chunks = [];
+          resp.on('data', (c) => chunks.push(c));
+          resp.on('end', () => {
+            const body = Buffer.concat(chunks).toString('utf8');
+            resolve({
+              ok: resp.statusCode >= 200 && resp.statusCode < 300,
+              status: resp.statusCode,
+              json: async () => JSON.parse(body)
+            });
+          });
+        }
+      );
+      req.setTimeout(timeoutMs, () => req.destroy(new Error('request timeout')));
+      req.on('error', reject);
+      req.end();
+    }
+  });
+}
 
 async function fetchJson(url, timeoutMs = 15000) {
+  const headers = {
+    Accept: 'application/json',
+    'User-Agent': 'ai-site-builder/1.2'
+  };
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
+  let res;
   try {
-    const res = await fetch(url, {
-      signal: controller.signal,
-      headers: {
-        Accept: 'application/json',
-        'User-Agent': 'ai-site-builder/1.2'
-      }
-    });
-    if (!res.ok) {
-      throw new Error(`HTTP ${res.status} (${url})`);
+    res = await fetch(url, { signal: controller.signal, headers });
+  } catch (err) {
+    const proxyUrl = detectHttpProxyUrl();
+    if (proxyUrl) {
+      res = await requestViaHttpProxy(url, proxyUrl, headers, timeoutMs);
+    } else {
+      throw err;
     }
-    return await res.json();
   } finally {
     clearTimeout(timer);
   }
+  if (!res.ok) {
+    throw new Error(`HTTP ${res.status} (${url})`);
+  }
+  return await res.json();
 }
 
 function flattenCategories(nodes, parentName = '', out = []) {
@@ -868,14 +1018,22 @@ function loadFromFile(filePath) {
 
 /* ==================== 输出 Markdown 与控制台批处理脚本 ==================== */
 
-function buildPresetComparison() {
+function formatGlobalMarkupItem(val) {
+  const s = String(val).trim();
+  return s.endsWith('%') ? `+${s}` : `+¥${s}`;
+}
+
+function buildPresetComparison(markupMode = 'amount') {
   return ['balanced', 'low', 'high'].map((k) => {
     const p = PROFILE_PRESETS[k];
     return {
       profile: p.key,
       shortName: p.shortName,
       scene: p.scene,
-      globalDefaultMarkup: p.globalDefaultPct.map((v) => `${formatPctNum(v)}%`),
+      globalDefaultMarkup:
+        markupMode === 'percent'
+          ? p.globalDefaultPct.map((v) => `${formatPctNum(v)}%`)
+          : p.globalDefaultAmount.map((v) => `${formatPctNum(v)}`),
       recommendedMarkupDesc: p.recommendedMarkupDesc
     };
   });
@@ -883,17 +1041,18 @@ function buildPresetComparison() {
 
 function buildPricingMarkdown(plan) {
   const { meta, stats, tierNames, products } = plan;
-  const globalMarkupStr = meta.globalDefaultMarkup.map((x) => `+${x}`).join(' / ');
+  const globalMarkupStr = meta.globalDefaultMarkup.map(formatGlobalMarkupItem).join(' / ');
+  const globalModeTag = meta.markupMode === 'percent' ? '加百分比' : '默认加金额 +¥';
   const lines = [
     `# AI 会员分站双口径加价幅度推荐表`,
     '',
-    `> **说明**：由于源头实时价格会随市场动态变动，本表**不展示拿货价**，仅提供可直接填入分站后台的双口径加价幅度推荐——**方式一：加金额（+¥，纯数字元）** 与 **方式二：加百分比（+%，带 \`%\` 随行就市浮动）**。脚本运行期已在内存中按实时底价完成防亏、0 倒挂与大额 \`5/0\` 尾数校验。`,
+    `> **说明**：由于源头实时价格会随市场动态变动，本表**不展示拿货价**，仅提供可直接填入分站后台的双口径加价幅度推荐——**默认推荐：加金额（+¥，纯数字元）**，附带 **备选参考：加百分比（+%，带 \`%\` 随行就市浮动）**。脚本运行期已在内存中按实时底价完成防亏、0 倒挂与大额 \`5/0\` 尾数校验。`,
     '',
     `- 生成时间：${meta.generatedAt}`,
     `- 实时数据源：${meta.source}`,
     `- **当前所选利润档位**：**${meta.marginProfileLabel}**（${meta.marginProfileTagline}）`,
-    `- **控制台默认写入方式**：\`${meta.markupMode}\` — ${meta.markupModeLabel}`,
-    `- **后台全局兜底（方式一：加百分比）**：\`${globalMarkupStr}\`（游客 / ${tierNames[0]} / ${tierNames[1]} / ${tierNames[2]}）`,
+    `- **默认写入方式**：\`${meta.markupMode}\` — ${meta.markupModeLabel}`,
+    `- **后台全局兜底（${globalModeTag}，遵循 renmindeai.com 游客=普通>高级>合伙人逻辑）**：\`${globalMarkupStr}\`（游客 / ${tierNames[0]} / ${tierNames[1]} / ${tierNames[2]}）`,
     `- **双口径幅度概览**：${meta.recommendedMarkupDesc}`,
     `- 覆盖在售商品：**${stats.totalProducts}** 个｜总规格：**${stats.totalSpecs}** 个｜已精配：**${stats.pricedSpecs}** 个｜跳过 ¥9999 占位：**${stats.skippedPlaceholderSpecs}** 个`,
     `- 质量断言：价格倒挂 **${stats.inversionCount}**｜百分比倒挂 **${stats.percentInversionCount}**｜大额 5/0 尾数违例 **${stats.largeOrderRoundingViolations}**｜低于保本底线（金额/百分比） **${stats.belowFloorCount} / ${stats.percentBelowFloorCount}**`
@@ -908,16 +1067,16 @@ function buildPricingMarkdown(plan) {
 
   lines.push(
     '',
-    '## 一、三大推荐利润档位速览对比（双口径参考）',
+    '## 一、三大推荐利润档位速览对比（默认按加金额 +¥）',
     '',
-    '| 利润档位 | 命令行参数 | 适合场景 | 全局兜底（加百分比） | 双口径加价幅度参考（+¥ / +%） |',
+    `| 利润档位 | 命令行参数 | 适合场景 | 全局兜底（${globalModeTag}） | 加价幅度参考（+¥ / +%） |`,
     '| --- | --- | --- | --- | --- |'
   );
 
   for (const preset of meta.presetComparison) {
     const mark = preset.profile === meta.marginProfile ? ' ✅当前' : '';
     lines.push(
-      `| **${preset.shortName}**${mark} | \`--margin-profile ${preset.profile}\` | ${preset.scene} | \`${preset.globalDefaultMarkup.map((x) => `+${x}`).join(' / ')}\` | ${preset.recommendedMarkupDesc} |`
+      `| **${preset.shortName}**${mark} | \`--margin-profile ${preset.profile}\` | ${preset.scene} | \`${preset.globalDefaultMarkup.map(formatGlobalMarkupItem).join(' / ')}\` | ${preset.recommendedMarkupDesc} |`
     );
   }
 
@@ -999,7 +1158,7 @@ function buildConsoleApplyPricingJs(plan, algorithmParams) {
  * 适用页面：https://www.renmindeai.com/user/business/masterProducts
  * 当前利润档位：${plan.meta.marginProfileLabel}
  * 默认写入方式：${plan.meta.markupMode}（${plan.meta.markupModeLabel}）
- * 后台全局兜底：${plan.meta.globalDefaultMarkup.map((x) => `+${x}`).join(' / ')}
+ * 后台全局兜底：${plan.meta.globalDefaultMarkup.map(formatGlobalMarkupItem).join(' / ')}
  * 核心保障：
  *   1. 内置与 generate_pricing.mjs 完全一致的双口径防亏防倒挂动态算法（运行期仅在内存中读取实时底价算价，绝不打印或存储拿货价）
  *   2. 同时支持「加金额（amount，填固定元如 15.00）」与「加百分比（percent，填比例如 8.5%）」一键切换写入
@@ -1562,7 +1721,7 @@ function buildConsoleApplyPricingJs(plan, algorithmParams) {
   };
 
   console.log(
-    \`%c[ai-site-builder] 双口径批量改价助手已就绪（档位：\${PRICING_CONFIG.marginProfileLabel}｜默认写入：\${DEFAULT_MARKUP_MODE === 'percent' ? '加百分比 (+%)' : '加金额 (+¥)'}｜全局兜底：\${DEFAULT_GLOBAL_MARKUP.map((x) => \`+\${x}\`).join(' / ')}｜共 \${PRICING_PLAN.length} 个商品）！按顺序粘贴执行：\\n\` +
+    \`%c[ai-site-builder] 双口径批量改价助手已就绪（档位：\${PRICING_CONFIG.marginProfileLabel}｜默认写入：\${DEFAULT_MARKUP_MODE === 'percent' ? '加百分比 (+%)' : '加金额 (+¥)'}｜全局兜底：\${DEFAULT_GLOBAL_MARKUP.map((x) => String(x).endsWith('%') ? \`+\${x}\` : \`+¥\${x}\`).join(' / ')}｜共 \${PRICING_PLAN.length} 个商品）！按顺序粘贴执行：\\n\` +
       '1) 全局兜底：await window.__AI_SITE_PRICING__.setGlobalDefaultMarkup()\\n' +
       '2) 隐藏测试：await window.__AI_SITE_PRICING__.hideTestCategory()\\n' +
       '3) 预览前5个：await window.__AI_SITE_PRICING__.applyPricingBatch({ dryRun: true, limit: 5 })\\n' +
@@ -1745,7 +1904,7 @@ async function main() {
         warnings: profile.warnings,
         globalDefaultMarkup: profile.globalDefaultMarkup,
         bandRecommendations: profile.bandRecommendations,
-        presetComparison: buildPresetComparison()
+        presetComparison: buildPresetComparison(opts.markupMode)
       },
       tierNames,
       stats,
@@ -1768,8 +1927,8 @@ async function main() {
     console.log('✅ 全站双口径加价幅度推荐方案已生成并通过全部断言（不展示拿货价）：');
     console.log(`   - 利润档位：${profile.label}`);
     console.log(`   - 默认写入方式：${opts.markupMode}（${MARKUP_MODE_LABELS[opts.markupMode]}）`);
-    console.log(`   - 方式一｜加百分比全局兜底：${profile.globalDefaultMarkup.map((x) => `+${x}`).join(' / ')}`);
-    console.log(`   - 方式二｜双口径价格带参考：${profile.recommendedMarkupDesc}`);
+    console.log(`   - 方式一｜全局兜底加价（${opts.markupMode === 'percent' ? '加百分比' : '默认加金额 +¥'}）：${profile.globalDefaultMarkup.map(formatGlobalMarkupItem).join(' / ')}`);
+    console.log(`   - 方式二｜价格带参考：${profile.recommendedMarkupDesc}`);
     if (profile.warnings.length > 0) {
       console.log(`   - 防亏/修正提示：已触发 ${profile.warnings.length} 条自动保护（详见上方警告与输出报告）`);
     }

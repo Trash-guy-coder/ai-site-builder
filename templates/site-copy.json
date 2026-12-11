@@ -3,7 +3,7 @@
   "defaults": {
     "shopName": "星光AI营业厅",
     "templateStyle": "跟随主站模板",
-    "defaultMarkup": ["10%", "10%", "7%", "5%"],
+    "defaultMarkup": ["10", "10", "7", "5"],
     "keepOfficialSupport": true,
     "switches": {
       "showMasterProducts": true,

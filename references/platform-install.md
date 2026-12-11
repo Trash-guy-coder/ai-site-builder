@@ -56,23 +56,30 @@
   ```bash
   cua-driver doctor
   ```
-- **无 MCP 的纯命令行 Agent 也能直接用**：直接通过 Shell 调用 `cua-driver call` 操控桌面与浏览器窗口。
+- **无 MCP 也能直接用（关键！解决 WorkBuddy / 纯 CLI 误判无连接器问题）**：
+  即使当前工具未配置 MCP，只要终端存在 `cua-driver`（Windows 常见路径：`%LOCALAPPDATA%\Programs\Cua\cua-driver\bin\cua-driver.exe`），AI 可直接通过 Shell 命令驱动桌面和任意浏览器，**无需降级到 F12**：
+  ```bash
+  cua-driver --version                                             # 1. 确认已安装
+  cua-driver list-tools                                            # 2. 查看可用操控工具
+  cua-driver call list_windows                                     # 3. 列出当前打开的浏览器窗口与 pid/window_id
+  cua-driver call get_window_state '{"pid":1234,"window_id":5678}' # 4. 读取窗口无障碍树与元素索引
+  cua-driver call set_value '{"pid":1234,"element_id":"...","value":"..."}' # 5. 填表/点击
+  cua-driver call --text get_guide '{"topic":"overview"}'          # 6. 随时查阅内置操作速查
+  ```
 
 *(备选开源浏览器驱动：如仅需独立浏览器隔离窗口且不方便装桌面驱动，也兼容 `@playwright/mcp`、`agent-browser` 或 `chrome-devtools-mcp`。)*
 
 ---
 
-## 三、AI 开局自动环境探测流程
+## 三、AI 开局强制环境探测流程（严禁未探测就降级 F12！）
 
-AI 收到建站指令后，在 10 秒内按以下顺序自检当前能力，并透明告知代理将使用哪种模式：
+AI 收到建站指令后，在 10 秒内**必须严格按以下顺序先探测命令行再决策**，并透明告知代理将使用哪种模式：
 
-1. **优先探测 Mode A（Cua Driver / 内置浏览器操控）**
-   - 检查当前会话是否具备以下任意一种操控能力：
-     - **Cua Driver（首选通用）**：已挂载 `cua-driver` MCP 工具，或本机命令行存在 `cua-driver`（可运行 `cua-driver status` / `cua-driver call`）；
-     - **工具内置能力**：Antigravity / Orca（`orca computer` / 内置浏览器）、WorkBuddy Browser、OpenClaw Browser；
-     - **备选浏览器 MCP / CLI**：`@playwright/mcp`、`chrome-devtools-mcp`、`agent-browser`。
-   - 若可用 → 直接进入 **Mode A**（Node 脚本算价验收 + Cua / 浏览器全自动对照填写分站后台与 Spaceship）。
-   - **若以上均未检测到、但本机具备终端执行能力**：优先提示代理可花 1 分钟按上方「第二节」一键安装 **`cua-driver`** 立即升级至 Mode A 全自动操作（彻底告别 F12）；若代理暂不方便安装，再自动降级进入 Mode B。
+1. **优先探测 Mode A（Cua Driver CLI/MCP + 工具内置浏览器操控）**
+   - **第 1 步（必跑命令行检查）**：在终端执行 `cua-driver --version`（Windows 同时检查 `$env:LOCALAPPDATA\Programs\Cua\cua-driver\bin\cua-driver.exe`）。
+   - **只要本机已存在 `cua-driver`（哪怕当前工具没有 MCP 连接器）** → **严禁降级到 Mode B/F12！** 立即通过 MCP 或命令行 `cua-driver call ...` 进入 **Mode A** 全自动操控代理打开的任意浏览器。
+   - **若本机已有内置浏览器/Computer Use**（Antigravity/Orca、WorkBuddy Browser、OpenClaw Browser）或 `@playwright/mcp` → 直接进入 **Mode A**。
+   - **若以上均未检测到、但本机具备终端执行能力** → **严禁私自直接进 Mode B/F12！** 必须先提示并在代理同意后帮其执行 1 分钟安装命令装好 `cua-driver` 升级至 Mode A；**仅当代理明确回复「不装 Cua，改用 F12」时，才允许进入 Mode B**。
 
 2. **备用降级 Mode B（零依赖 Node.js 18+ 脚本 + F12 批处理）**
    - 检查 `node -v` 是否 `>= v18.0.0`；
