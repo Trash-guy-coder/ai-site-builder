@@ -30,13 +30,21 @@
 
 ## 二、为什么零基础小白也能 20 分钟上线？
 
-本项目采用标准 Agent Skill（`SKILL.md`）+ 零依赖 Node.js 18+ 脚本设计（无需 `npm install`），支持 **Codex / Antigravity / DeepSeek Harness / WorkBuddy**（同时兼容 Claude Code / Cursor / OpenClaw），并根据你的工具环境自动选择最优模式，绝不因缺环境卡壳：
+本项目采用标准 Agent Skill（`SKILL.md`）+ 零依赖 Node.js 18+ 脚本设计（无需 `npm install`），**以开源通用驱动 [`trycua/cua`（Cua Driver）](https://github.com/trycua/cua) 与工具内置浏览器操控为主导**，支持 **Codex / Antigravity / DeepSeek Harness / WorkBuddy**（同时兼容 Claude Code / Cursor / OpenClaw）：
+
+- **不挑用户浏览器**：无论你平时用的是 Windows 自带 **Edge、360、QQ 浏览器、夸克、Chrome 还是 macOS Safari**，无需另装 Chrome，也无需虚拟机；
+- **彻底告别手动按 F12**：AI 直接对照填写分站后台与 Spaceship 域名解析网页！
 
 | 运行模式 | 怎么工作 | 适用工具 |
 | --- | --- | --- |
-| **Mode A：浏览器 / Computer Use 全自动操作** | AI 直接控制浏览器或桌面界面，**自动对照填写分站后台表单、改价、申请 CNAME、登录 Spaceship 配置 DNS/301/DNSSEC 并点检测直到 `5/5` 全绿**。 | **Antigravity（含 Orca）**、**WorkBuddy**、开启浏览器插件/`cua-driver` 的 **DeepSeek Harness**、挂载 Playwright/Chrome DevTools MCP 的 **Codex** / Claude Code / Cursor / OpenClaw |
-| **Mode B：零依赖脚本 + F12 一键填表** | 自动生成成品文案、双口径防亏加价方案与可直接粘贴进浏览器 F12 控制台的批处理脚本，回车即批量填完网页表单；买完域名后按 AI 给出的精确 CNAME 复制粘贴即可。 | 纯命令行版 **Codex CLI**、默认 CLI 版 **DeepSeek Harness**、无浏览器插件的 Cursor / Claude Code |
-| **Mode C：纯图文保姆引导兜底** | 即使电脑未装 Node.js、也没有浏览器插件，AI 也会自动输出可直接复制的成品文案与按钮级点击清单。 | 任意纯聊天窗口 / 受限环境 |
+| **Mode A（首选全自动｜Cua 主导）** | 通过 **[`trycua/cua`（Cua Driver）](https://github.com/trycua/cua)** 或工具内置浏览器/Computer Use，直接操控你平时打开的任意浏览器，**自动对照填写分站后台表单、改价、申请 CNAME、配置 Spaceship DNS/301/DNSSEC 并点检测直到 `5/5` 全绿**。 | **Codex + Cua Driver**、**DeepSeek Harness（原生支持 Cua）**、**Antigravity（含 Orca）**、**WorkBuddy**、Claude Code / Cursor + Cua、OpenClaw |
+| **Mode B（备用降级｜脚本 + F12）** | 仅在不便安装 Cua 驱动时作为备用：自动生成成品文案、双口径防亏加价方案与 F12 控制台脚本。 | 不装桌面驱动的纯 CLI 环境 |
+| **Mode C（最后兜底｜纯图文保姆引导）** | 即使电脑未装 Node.js、也无任何浏览器工具，AI 也会自动输出可直接复制的成品文案与按钮级点击清单。 | 任意纯聊天窗口 / 受限环境 |
+
+> **1 分钟装好 Cua Driver（让 Codex / DeepSeek Harness / Claude Code / Cursor 秒变全自动，不挑浏览器）**：
+> - Windows (PowerShell)：`irm https://cua.ai/driver/install.ps1 | iex` → `cua-driver connect`
+> - macOS / Linux：`/bin/bash -c "$(curl -fsSL https://cua.ai/driver/install.sh)"` → `cua-driver connect`
+> - DeepSeek Harness 专属一键对接：`cua-driver mcp-config --client deepseek-harness`（详见 [references/platform-install.md](references/platform-install.md)）
 
 ### 全程你只需自己动手 2 个关键停顿点（资金与账号 100% 安全）
 
@@ -72,7 +80,7 @@
 请严格阅读并执行我拖入的 ai-site-builder 技能（SKILL.md 及其同目录 scripts/、references/、templates/），按标准流程帮我从 0 到 1 搭建我的 AI 会员代理分站：
 1. 店铺名称：星辰AI营业厅（请替换成你想起的名字）
 2. 域名与定价：帮我按店名生成关键词查可用域名；定价采用标准推荐档（balanced），其余设置全部走默认省心方案
-3. 执行方式：自动探测当前环境（优先用浏览器/Computer Use 全自动对照填写网页，否则自动走零依赖 Node 脚本 + F12 批处理）
+3. 执行方式：优先使用 Cua Driver（cua-driver）或工具内置浏览器全自动对照填写我当前打开的浏览器（不挑 Edge/360/QQ/Safari/Chrome，尽量不用我手动按 F12）；如果检测到还没装 cua-driver，请先按 references/platform-install.md 引导我 1 分钟装好再开跑
 4. 安全停顿：涉及登录分站后台和购买域名付款时，请明确停下来由我本人操作；我买完域名回复「已完成」后，请你继续自动完成域名绑定、DNS/301/免费防护配置与上线红绿灯体检！
 ```
 

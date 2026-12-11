@@ -1,7 +1,7 @@
 ---
 name: ai-site-builder
 description: >-
-  面向下级代理小白的一键搭建 AI 会员自助发卡分站全流程技能包。当用户想要新建或配置 AI 会员分站、装修店铺信息与会员等级、批量防倒挂精配商品价格、在 Spaceship 零付费选域买域、绑定 www 域名与免费 HTTPS/DNSSEC 防护、或执行分站上线验收体检时触发。支持全自动浏览器操控（Mode A）、零依赖 Node 脚本 + F12 控制台批处理（Mode B）、纯图文保姆引导（Mode C）三级自动降级，兼容 Codex、Antigravity（含 Orca）、DeepSeek Harness、WorkBuddy、Claude Code、Cursor、OpenClaw。
+  面向下级代理小白的一键搭建 AI 会员自助发卡分站全流程技能包。当用户想要新建或配置 AI 会员分站、装修店铺信息与会员等级、批量防倒挂精配商品价格、在 Spaceship 零付费选域买域、绑定 www 域名与免费 HTTPS/DNSSEC 防护、或执行分站上线验收体检时触发。以开源通用桌面驱动 Cua Driver（trycua/cua）与内置浏览器操控为主导（Mode A，不挑 Edge/360/QQ/Safari/Chrome，告别手动 F12），并保留零依赖 Node 脚本 + F12 批处理（Mode B 备用）与纯图文保姆引导（Mode C 兜底），兼容 Codex、Antigravity（含 Orca）、DeepSeek Harness、WorkBuddy、Claude Code、Cursor、OpenClaw。
 ---
 
 # AI 会员代理分站一键建站技能（ai-site-builder）
@@ -56,17 +56,17 @@ description: >-
 
 ---
 
-## 三、运行环境探测与三级自动降级决策表
+## 三、运行环境探测与 Cua 主导的三级执行决策表
 
-在开工前自动探测当前工具环境，按从高到低优先级自动选择模式，绝不因缺工具而报错中断：
+在开工前自动探测当前工具环境，**优先以 Cua Driver（[`trycua/cua`](https://github.com/trycua/cua)）或工具内置浏览器能力跑 Mode A 全自动操作（不挑用户浏览器、彻底告别 F12）**；仅当无法安装或禁用桌面操控时再降级：
 
 | 模式 | 触发条件 | 执行策略 | 适用典型平台 |
 | --- | --- | --- | --- |
-| **Mode A（全自动浏览器操控）** | 当前 AI 拥有可用浏览器控制能力（如 Playwright MCP、Chrome DevTools MCP、Antigravity Browser、`cua-driver`、OpenClaw Browser、WorkBuddy Browser 等） | 先用 Node 脚本生成标准配置与精确价格方案；随后严格按 [references/backend-dom-playbook.md](references/backend-dom-playbook.md) 与 [references/spaceship-free-setup.md](references/spaceship-free-setup.md) 直接操控代理已登录浏览器完成填表、改价、绑域、防护与验收。 | Antigravity（含 Orca）、Codex / Claude Code / Cursor（装有浏览器 MCP）、OpenClaw、WorkBuddy |
-| **Mode B（零依赖脚本 + F12 控制台批处理）** | 无浏览器控制工具，但本机可执行 `node`（Node.js 18+） | 调用 `scripts/*.mjs`（零依赖、免 `npm install`）自动生成成品文案、域名查询表、定价方案、以及可直接粘贴进浏览器 F12 控制台的一键批处理 JS（`console_fill_store.js`、`console_fill_levels.js`、`console_apply_pricing.js`），最后用 `audit_site.mjs` 远程体检。 | 纯 CLI 版 Codex / Claude Code、DeepSeek Harness、无浏览器 MCP 的 Cursor |
-| **Mode C（纯图文保姆引导兜底）** | 无浏览器控制工具，且本机未安装 Node.js 或无命令行权限 | 读取 [templates/site-copy.json](templates/site-copy.json) 直接渲染成品文案与会员权益，按 [references/pricing-rules.md](references/pricing-rules.md) 给出定价规则，并输出精确到每个按钮名称与避坑提示的保姆级点击清单。 | 纯聊天窗口、受限环境 |
+| **Mode A（首选全自动｜Cua 主导）** | 当前 AI 具备 **Cua Driver（`cua-driver` MCP 或 `cua-driver call`）**、或工具内置浏览器/Computer Use（Antigravity/Orca、WorkBuddy、OpenClaw），或 Playwright/Chrome MCP | 先用 Node 脚本生成标准配置与精确价格方案；随后直接通过 **Cua Driver / 内置浏览器**操控代理平时习惯使用的任意浏览器（Edge / 360 / QQ 浏览器 / 夸克 / Safari / Chrome），严格按 [references/backend-dom-playbook.md](references/backend-dom-playbook.md) 与 [references/spaceship-free-setup.md](references/spaceship-free-setup.md) 全自动完成填表、改价、绑域、防护与验收。**若检测到尚未装 `cua-driver` 且无内置浏览器，先主动一步引导安装 `cua-driver` 升级至 Mode A！** | **Codex + Cua**、**DeepSeek Harness（原生支持 Cua）**、**Antigravity（含 Orca）**、**WorkBuddy**、Claude Code / Cursor + Cua、OpenClaw |
+| **Mode B（备用降级｜零依赖脚本 + F12）** | 用户不便安装 `cua-driver` 且无任何浏览器工具，但本机可执行 `node`（Node.js 18+） | 调用 `scripts/*.mjs`（零依赖、免 `npm install`）自动生成成品文案、域名查询表、定价方案、以及控制台一键批处理 JS（`console_fill_store.js`、`console_fill_levels.js`、`console_apply_pricing.js`），最后用 `audit_site.mjs` 远程体检。 | 不愿装驱动的纯 CLI 环境 |
+| **Mode C（最后兜底｜纯图文保姆引导）** | 无 Cua / 浏览器控制工具，且本机未安装 Node.js 或无命令行权限 | 读取 [templates/site-copy.json](templates/site-copy.json) 直接渲染成品文案与会员权益，按 [references/pricing-rules.md](references/pricing-rules.md) 给出定价规则，并输出精确到每个按钮名称与避坑提示的保姆级点击清单。 | 纯聊天窗口、受限环境 |
 
-各工具安装目录与浏览器能力检测详见：[references/platform-install.md](references/platform-install.md)。
+各工具安装目录、**Cua Driver（`trycua/cua`）一键安装与接入命令**、以及自动环境探测顺序详见：[references/platform-install.md](references/platform-install.md)。
 
 ---
 
@@ -177,7 +177,7 @@ node scripts/audit_site.mjs --url https://www.<你的域名> --shop-name "<店�
 - [references/backend-dom-playbook.md](references/backend-dom-playbook.md)：分站后台精确页面控件、防浮点误差、Layui 遮挡点击、精确搜索与规格命名避坑手册
 - [references/spaceship-free-setup.md](references/spaceship-free-setup.md)：Spaceship 中文站零付费买域、合规填址、`www` CNAME、删 `@` 防展平、FreeSSL 301 重定向与 4 项免费基础防护手册
 - [references/pricing-rules.md](references/pricing-rules.md)：双口径加价幅度推荐（加金额 +¥ 与加百分比 +%）、4 档利润空间自选、不展示拿货价规范、4% 支付宝防亏钳位与大额 5/0 尾数铁律
-- [references/platform-install.md](references/platform-install.md)：主流 AI 工具（Codex / Antigravity / DeepSeek Harness / WorkBuddy / Claude Code / Cursor / OpenClaw）安装与环境检测说明
+- [references/platform-install.md](references/platform-install.md)：主流 AI 工具（Codex / Antigravity / DeepSeek Harness / WorkBuddy / Claude Code / Cursor / OpenClaw）安装与 **Cua Driver（`trycua/cua`）一键接入指南**
 - [references/daily-ops-checklist.md](references/daily-ops-checklist.md)：上线后每周 3 分钟巡检与招收下级代理指南
 
 ### 模板与零依赖脚本（Node.js 18+，无需 `npm install`）
