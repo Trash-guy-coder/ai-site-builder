@@ -62,7 +62,7 @@
 - **第 2、3 档升级价格（核心浮点避坑）**：
   - 控件为 `<input type="number">` / `spinbutton`，名称分别为 `<第2档名>本站升级价格`、`<第3档名>本站升级价格`。
   - **极易踩坑**：常规键盘追加输入易将默认 `0.00` 拼成 `0.0068000000...` 浮点尾数！
-  - **正确做法**：通过原生 setter（`Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set`）或 UIA `set_value` 直接赋精确字符串（如 `"68.00"`、`"199.00"`），随后派发 `input` 与 `change` 事件，提交前回读确认精确值。
+  - **正确做法**：通过原生 setter（`Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set`）或 UIA `set_value` 直接赋精确字符串（如 `"99.00"`、`"299.00"`），随后派发 `input` 与 `change` 事件，提交前回读确认精确值。
 - **分销权勾选**：
   - 第 2 档 `checkbox "购买后赠送顶级分销权限"`：**不勾选**
   - 第 3 档 `checkbox "购买后赠送顶级分销权限"`：**勾选**
