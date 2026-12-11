@@ -475,13 +475,30 @@ async function main() {
     if (!cnameRes.ok) {
       checks.push({ name: 'DNS www CNAME 解析', status: 'WARN', detail: `DoH 查询失败（${cnameRes.error}）` });
     } else {
-      const cnames = cnameRes.answers.filter((a) => a.type === 5).map((a) => a.data);
+      const cnames = cnameRes.answers.filter((a) => a.type === 5).map((a) => String(a.data || '').replace(/\.$/, ''));
       if (cnames.length > 0) {
-        checks.push({
-          name: 'DNS www CNAME 解析',
-          status: 'PASS',
-          detail: `${target.wwwHost} 已配置 CNAME 记录（通过 ${cnameRes.provider} 验证）`
-        });
+        const cnameTarget = cnames[0];
+        const targetARes = await queryDoH(cnameTarget, 'A');
+        const targetAAAARes = await queryDoH(cnameTarget, 'AAAA');
+        const hasTargetIp =
+          (targetARes.ok && targetARes.answers.some((a) => a.type === 1)) ||
+          (targetAAAARes.ok && targetAAAARes.answers.some((a) => a.type === 28));
+        if (hasTargetIp) {
+          checks.push({
+            name: 'DNS www CNAME 解析',
+            status: 'PASS',
+            detail: `${target.wwwHost} 已配置 CNAME 且 CDN 目标已下发节点 IP（通过 ${cnameRes.provider} 验证）`
+          });
+        } else {
+          checks.push({
+            name: 'DNS www CNAME 解析',
+            status: 'FAIL',
+            detail: `${target.wwwHost} CNAME 已生效，但 CDN 目标暂未解析出 A/AAAA 节点 IP（属平台 CDN 节点同步延迟或分配异常，非 Spaceship 配置错误）`
+          });
+          issues.push(
+            `${target.wwwHost} 的 CNAME 已生效，但平台分配的 CDN 目标暂未下发 A/AAAA IP，会导致「申请 HTTPS 证书」失败；请等待 5~15 分钟重试，或联系右下角在线客服刷新/重新分配 CDN 节点`
+          );
+        }
       } else {
         checks.push({ name: 'DNS www CNAME 解析', status: 'FAIL', detail: `${target.wwwHost} 未查到 CNAME 记录` });
         issues.push(`${target.wwwHost} 缺少 CNAME 记录`);

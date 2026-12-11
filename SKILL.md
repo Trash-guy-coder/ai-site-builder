@@ -109,11 +109,11 @@ description: >-
 ### 阶段 2：隐藏测试类与按所选利润档位全站防亏改价
 1. **按代理所选利润档位生成双口径加价幅度推荐方案**（Mode A / B）
    ```bash
-   # 标准推荐档（默认）：--margin-profile balanced（默认按加金额写入，可加 --markup-mode percent 切换按百分比写入）
-   # 薄利走量档：--margin-profile low
-   # 高毛利稳赚档：--margin-profile high
-   # 自定义期望加价：--margin-profile custom --retail-margin 15
-   # 自定义精确四档：--margin-profile custom --custom-margins 20,16,10,6
+   # 极速 1:1 预置模式（<0.1秒秒出，直接按 renmindeai.com 实配 1:1 固定金额表 templates/pricing-preset.json 生成）
+   node scripts/generate_pricing.mjs --preset-only --out-dir ./ai-site-output
+   # 实时拉取模式（自动涵盖源头新增商品，默认 --margin-profile balanced --markup-mode amount）
+   # 薄利走量档：--margin-profile low ｜ 高毛利稳赚档：--margin-profile high
+   # 自定义期望加价：--margin-profile custom --retail-margin 15 ｜ 精确四档：--custom-margins 20,16,10,6
    node scripts/generate_pricing.mjs --upstream https://www.renmindeai.com --margin-profile balanced --markup-mode amount --out-dir ./ai-site-output
    ```
    - 自动拉取实时在售商品（按商品 ID 去重、含子分类、排除测试类）、自动跳过 `¥9999` 占位规格；运行期仅在内存中以实时底价完成断言，强制保证 **0 价格倒挂 + 覆盖 4% 支付宝通道费（最低档加价 `>= +5%`，自定义低于 5% 时明确警告并自动钳位）+ 大额旗舰四档尾数 100% 为 `5` 或 `0`**。
@@ -121,9 +121,9 @@ description: >-
 2. **后台商品区三步执行**（`/user/business/masterProducts`）
    - **第一步（全局兜底加价｜默认加金额 `+¥`，遵循 `renmindeai.com` 逻辑）**：点 `默认加价设置` → 按当前所选利润档位依次填入对应四档固定金额纯数字（默认 `balanced` 填 `10 / 10 / 7 / 5`，即 `+¥10 / +¥10 / +¥7 / +¥5`；`low` 填 `8 / 8 / 6 / 5`；`high` 填 `18 / 15 / 10 / 6`；如显式选用 `--markup-mode percent` 再填带 `%`）→ 点 `link "保存"`。
    - **第二步（隐藏测试类）**：点左侧 `测试` 分类 → 关闭全部测试商品状态开关（遇 Layui 遮挡用合成点击）→ 刷新确认全部关闭。
-   - **第三步（逐品/规格精准加价｜支持加金额或加百分比）**：
-     - Mode A 按 [references/backend-dom-playbook.md](references/backend-dom-playbook.md) 切对应分类 → 清空重写搜索框 → 校验 `ID <数字>\b` 精确匹配 → 点 `规格定价` → 按精确输入框命名（`<specName>游客加价` **无空格** vs `<specName> <档位名>加价` **1 个空格**）显式填满全部 4 档（默认填**加金额**纯数字锁定大额 `5/0` 尾数，也可填**加百分比**带 `%` 随行就市浮动）→ 点 `link "保存"`。
-     - Mode B 直接把 `console_apply_pricing.js` 粘贴到 `/user/business/masterProducts` 页面的浏览器 F12 控制台，核对顶部档位与写入方式（支持运行时传 `markupMode: 'amount' | 'percent'` 随时切换）后先 `dryRun: true` 预览确认，再执行分批自动写入。
+   - **第三步（极速逐品/规格精准加价｜告别慢速逐个搜 ID）**：
+     - **极速优先（15~25 秒跑完全站 33 个商品）**：将生成的 `console_apply_pricing.js` 在 `/user/business/masterProducts` 页面执行（Mode A 可直接用浏览器脚本执行能力或单次粘贴调用 `await window.__AI_SITE_PRICING__.applyAllFast()`），内置**按分类聚合（每分类只点一次）+ 当前页直配行（免重复搜索）+ 30ms DOM 就绪轮询 + 已一致自动跳过**，一次跑完全局兜底 + 隐藏测试 + 全站精配。
+     - **纯 UI 点击极速避坑（若当前工具仅支持纯界面点击、无法执行页面脚本）**：按分类一次性遍历当前页可见商品行（**不要每改一个商品就重新点分类或搜索 ID**），优先精配大额旗舰（`>= ¥190` 锁 `5/0` 尾数）与多规格主力品，其余常规小单先吃全局兜底 `+¥10 / +¥10 / +¥7 / +¥5`，把耗时压缩 70% 以上；精确控件命名（`<specName>游客加价` 无空格 vs `<specName> <档位名>加价` 1 个空格）见 [references/backend-dom-playbook.md](references/backend-dom-playbook.md)。
    - 双口径加价幅度明细与 4 档对比见 [references/pricing-rules.md](references/pricing-rules.md)。
 
 ### 阶段 3：零付费选域与 Spaceship 中文站买域（停顿门 2）
@@ -189,6 +189,7 @@ node scripts/audit_site.mjs --url https://www.<你的域名> --shop-name "<店�
 
 ### 模板与零依赖脚本（Node.js 18+，无需 `npm install`）
 - [templates/site-copy.json](templates/site-copy.json)：店铺标题、SEO、富文本公告与 3 档会员权益标准模板
+- [templates/pricing-preset.json](templates/pricing-preset.json)：1:1 对齐 `renmindeai.com` 实配方案的固定金额加价预置模板（全局 `+¥10/+¥10/+¥7/+¥5` + 全站 33 品 66 规格，不含拿货价）
 - [scripts/render_site_config.mjs](scripts/render_site_config.mjs)：生成店铺配置、成品文案与后台 F12 一键填表脚本
 - [scripts/check_domains.mjs](scripts/check_domains.mjs)：通过公共 RDAP 实时批量查询域名注册状态与价格区间参考
 - [scripts/generate_pricing.mjs](scripts/generate_pricing.mjs)：实时拉取上游目录生成防亏防倒挂全站定价表与 F12 批量改价脚本

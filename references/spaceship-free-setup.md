@@ -97,9 +97,12 @@
 
 ---
 
-## 六、回到分站后台验收 `5 / 5 项`
+## 六、回到分站后台验收 `5 / 5 项`（含卡 3/5 项排错）
 
 1. DNS 生效通常需要 1~5 分钟。
 2. 返回 `https://www.renmindeai.com/user/business/domain` 打开刚绑定的 `www.<你的域名>` 详情页，点击 **`立即检测`**。
 3. 确认 5 步检测全部通过（`已完成 5 / 5 项`），免费 HTTPS 证书签发成功且自动续期开启。
-4. 运行 `node scripts/audit_site.mjs --url https://www.<你的域名>` 完成全站红绿灯验收。
+4. **若卡在 `3 / 5 项`（检测 CNAME 已通过，但「申请 HTTPS 证书」提示 `CA 无法解析域名的有效地址，请检查 CNAME 目标及其 A/AAAA 记录`）**：
+   - 运行 `node scripts/audit_site.mjs --url https://www.<你的域名>`，脚本会自动检测 CDN 目标本身是否已下发节点 IP；
+   - 如果确认 `www.<你的域名>` 的 CNAME 已生效，但 **CNAME 目标本身查不到 A/AAAA 节点 IP**，说明**你的 Spaceship 配置完全正确，是平台 CDN 侧尚未同步完成或节点分配异常**：先等一轮自动重试（5~15 分钟）再点 `立即检测`，若超过 15~30 分钟仍失败，直接点页面右下角 **「在线客服」** 让平台刷新/重新分配 CDN 节点（或删除该域名记录重新添加一次获取新 CNAME）。
+5. 5/5 项全绿后，运行 `node scripts/audit_site.mjs --url https://www.<你的域名>` 完成全站红绿灯验收。

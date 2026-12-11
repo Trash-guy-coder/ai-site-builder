@@ -1,0 +1,1502 @@
+{
+  "schemaVersion": "1.0.0",
+  "sourceProfile": "balanced",
+  "description": "1:1 预置固定金额加价模板（对齐 renmindeai.com 实配方案：全局兜底 +¥10/+¥10/+¥7/+¥5 + 全站逐品固定元加价，不含任何拿货价）",
+  "globalDefaultMarkup": [
+    "10.00",
+    "10.00",
+    "7.00",
+    "5.00"
+  ],
+  "tierNames": [
+    "普通会员",
+    "高级会员",
+    "AI合伙人"
+  ],
+  "products": [
+    {
+      "id": 488,
+      "name": "🔥Gemini Ultra 5x / 20x 成品账号｜实付非 bug号，能用最新模型",
+      "categoryName": "谷歌",
+      "parentCategoryName": null,
+      "specs": [
+        {
+          "specName": "5x成品（质保首登）",
+          "skipped": false,
+          "band": "超大额旗舰(5/0尾数)",
+          "isLargeOrder": true,
+          "markupAmounts": [
+            25,
+            25,
+            20,
+            20
+          ],
+          "markupPercents": [
+            7.8,
+            7.8,
+            6.3,
+            6.3
+          ]
+        },
+        {
+          "specName": "5x成品（只能网页版质保首登）",
+          "skipped": false,
+          "band": "高客单价月卡",
+          "isLargeOrder": false,
+          "markupAmounts": [
+            9.4,
+            8.4,
+            7.4,
+            5.4
+          ],
+          "markupPercents": [
+            10.5,
+            9.4,
+            8.3,
+            6.1
+          ]
+        },
+        {
+          "specName": "20x成品（只能网页版质保首登）",
+          "skipped": false,
+          "band": "超大额旗舰(5/0尾数)",
+          "isLargeOrder": true,
+          "markupAmounts": [
+            15,
+            15,
+            10,
+            10
+          ],
+          "markupPercents": [
+            8.1,
+            8.1,
+            5.5,
+            5.5
+          ]
+        }
+      ]
+    },
+    {
+      "id": 513,
+      "name": "🔥Gemini正规充值pro1个月成品账号（ 反重力封禁可换，可用最新模型）",
+      "categoryName": "谷歌",
+      "parentCategoryName": null,
+      "specs": [
+        {
+          "specName": "随机地区实付成品号（质保首登）",
+          "skipped": false,
+          "band": "中档月卡",
+          "isLargeOrder": false,
+          "markupAmounts": [
+            5.9,
+            5.4,
+            3.9,
+            2.4
+          ],
+          "markupPercents": [
+            14,
+            12.8,
+            9.3,
+            5.8
+          ]
+        },
+        {
+          "specName": "随机实付成品（只能用网页版质保首登）",
+          "skipped": false,
+          "band": "中档月卡",
+          "isLargeOrder": false,
+          "markupAmounts": [
+            2.5,
+            2,
+            1.5,
+            1
+          ],
+          "markupPercents": [
+            15.2,
+            12.1,
+            9.1,
+            6.1
+          ]
+        },
+        {
+          "specName": "美国地区实付成品号（质保首登）",
+          "skipped": false,
+          "band": "中档月卡",
+          "isLargeOrder": false,
+          "markupAmounts": [
+            7,
+            6,
+            4.5,
+            2.5
+          ],
+          "markupPercents": [
+            14,
+            12,
+            9,
+            5
+          ]
+        },
+        {
+          "specName": "随机地区实付成品号（质保25天）",
+          "skipped": false,
+          "band": "中档月卡",
+          "isLargeOrder": false,
+          "markupAmounts": [
+            8.5,
+            7.5,
+            5.5,
+            3
+          ],
+          "markupPercents": [
+            14.2,
+            12.5,
+            9.2,
+            5
+          ]
+        },
+        {
+          "specName": "美国地区实付成品号（质保20天）",
+          "skipped": false,
+          "band": "中档月卡",
+          "isLargeOrder": false,
+          "markupAmounts": [
+            9,
+            8,
+            6,
+            3.5
+          ],
+          "markupPercents": [
+            13.8,
+            12.3,
+            9.2,
+            5.4
+          ]
+        },
+        {
+          "specName": "随机地区实付成品号（质保25天带RT）",
+          "skipped": false,
+          "band": "中档月卡",
+          "isLargeOrder": false,
+          "markupAmounts": [
+            10.5,
+            9,
+            7,
+            4
+          ],
+          "markupPercents": [
+            14,
+            12,
+            9.3,
+            5.4
+          ]
+        },
+        {
+          "specName": "美国地区实付成品号（质保20天带RT）",
+          "skipped": false,
+          "band": "中档月卡",
+          "isLargeOrder": false,
+          "markupAmounts": [
+            10,
+            9,
+            6.5,
+            4
+          ],
+          "markupPercents": [
+            13.8,
+            12.4,
+            9,
+            5.6
+          ]
+        }
+      ]
+    },
+    {
+      "id": 701,
+      "name": "Gemini ulrta  5x/20x官方代开通",
+      "categoryName": "谷歌",
+      "parentCategoryName": null,
+      "specs": [
+        {
+          "specName": "5x（质保全程订阅）",
+          "skipped": false,
+          "band": "超大额旗舰(5/0尾数)",
+          "isLargeOrder": true,
+          "markupAmounts": [
+            50,
+            45,
+            40,
+            35
+          ],
+          "markupPercents": [
+            7.6,
+            6.9,
+            6.1,
+            5.4
+          ]
+        },
+        {
+          "specName": "20x（质保全程订阅）",
+          "skipped": false,
+          "band": "超大额旗舰(5/0尾数)",
+          "isLargeOrder": true,
+          "markupAmounts": [
+            75,
+            70,
+            65,
+            60
+          ],
+          "markupPercents": [
+            6.4,
+            5.9,
+            5.5,
+            5.1
+          ]
+        }
+      ]
+    },
+    {
+      "id": 155,
+      "name": "🔴以迭代 | 超高权重谷歌邮箱 【适合个人长期使用 | 嫌贵的话买👇工作室注册版】",
+      "categoryName": "谷歌",
+      "parentCategoryName": null,
+      "specs": [
+        {
+          "specName": "美国老邮箱",
+          "skipped": false,
+          "band": "中档月卡",
+          "isLargeOrder": false,
+          "markupAmounts": [
+            2.7,
+            2.2,
+            1.7,
+            1.2
+          ],
+          "markupPercents": [
+            17.1,
+            13.9,
+            10.8,
+            7.6
+          ]
+        },
+        {
+          "specName": "随机国家老邮箱",
+          "skipped": false,
+          "band": "低价小单",
+          "isLargeOrder": false,
+          "markupAmounts": [
+            8.2,
+            7.2,
+            4.2,
+            1.7
+          ],
+          "markupPercents": [
+            64.1,
+            56.3,
+            32.8,
+            13.3
+          ]
+        },
+        {
+          "specName": "同行批发请不要买这个，这个是高质量渠道，用来做封号业务肯定不划算",
+          "skipped": true,
+          "band": "",
+          "isLargeOrder": false,
+          "markupAmounts": null,
+          "markupPercents": null
+        }
+      ]
+    },
+    {
+      "id": 546,
+      "name": "注册满7天 iOS/PC 全新谷歌个人邮箱（上线了超低需要扫码的sku）",
+      "categoryName": "谷歌",
+      "parentCategoryName": null,
+      "specs": [
+        {
+          "specName": "随机国家邮箱",
+          "skipped": false,
+          "band": "低价小单",
+          "isLargeOrder": false,
+          "markupAmounts": [
+            6.65,
+            5.65,
+            3.15,
+            1.65
+          ],
+          "markupPercents": [
+            90.5,
+            76.9,
+            42.9,
+            22.5
+          ]
+        },
+        {
+          "specName": "美国地区邮箱",
+          "skipped": false,
+          "band": "低价小单",
+          "isLargeOrder": false,
+          "markupAmounts": [
+            6.6,
+            5.6,
+            3.1,
+            1.6
+          ],
+          "markupPercents": [
+            78.6,
+            66.7,
+            36.9,
+            19.1
+          ]
+        },
+        {
+          "specName": "首登一定人机/扫码",
+          "skipped": false,
+          "band": "低价小单",
+          "isLargeOrder": false,
+          "markupAmounts": [
+            5.7,
+            4.7,
+            2.7,
+            1.2
+          ],
+          "markupPercents": [
+            172.7,
+            142.4,
+            81.8,
+            36.4
+          ]
+        },
+        {
+          "specName": "只包首登，后续封号风险自行把控和我们无关",
+          "skipped": false,
+          "band": "高客单价月卡",
+          "isLargeOrder": false,
+          "markupAmounts": [
+            11.04,
+            10.04,
+            8.04,
+            6.04
+          ],
+          "markupPercents": [
+            10.7,
+            9.8,
+            7.8,
+            5.9
+          ]
+        }
+      ]
+    },
+    {
+      "id": 629,
+      "name": "谷歌疑难杂症解决（首登扫码/反重力扫码）",
+      "categoryName": "谷歌",
+      "parentCategoryName": null,
+      "specs": [
+        {
+          "specName": "谷歌登录时扫码",
+          "skipped": false,
+          "band": "中档月卡",
+          "isLargeOrder": false,
+          "markupAmounts": [
+            7.2,
+            6.2,
+            4.7,
+            2.7
+          ],
+          "markupPercents": [
+            13.6,
+            11.7,
+            8.9,
+            5.2
+          ]
+        },
+        {
+          "specName": "反重力登录时扫码",
+          "skipped": false,
+          "band": "高客单价月卡",
+          "isLargeOrder": false,
+          "markupAmounts": [
+            9.2,
+            8.2,
+            6.2,
+            4.2
+          ],
+          "markupPercents": [
+            11.1,
+            9.9,
+            7.5,
+            5.1
+          ]
+        }
+      ]
+    },
+    {
+      "id": 777,
+      "name": "谷歌过了反重力接码和提出rt的普邮【100%通过，不用再扫码】",
+      "categoryName": "谷歌",
+      "parentCategoryName": null,
+      "specs": [
+        {
+          "specName": "又过了验证又有rt",
+          "skipped": false,
+          "band": "高客单价月卡",
+          "isLargeOrder": false,
+          "markupAmounts": [
+            10,
+            9,
+            7,
+            5
+          ],
+          "markupPercents": [
+            10.5,
+            9.5,
+            7.4,
+            5.3
+          ]
+        },
+        {
+          "specName": "仅过了验证",
+          "skipped": false,
+          "band": "高客单价月卡",
+          "isLargeOrder": false,
+          "markupAmounts": [
+            9,
+            8,
+            7,
+            5
+          ],
+          "markupPercents": [
+            10.6,
+            9.4,
+            8.2,
+            5.9
+          ]
+        },
+        {
+          "specName": "仅提了rt",
+          "skipped": false,
+          "band": "中档月卡",
+          "isLargeOrder": false,
+          "markupAmounts": [
+            5.5,
+            5,
+            3.5,
+            2
+          ],
+          "markupPercents": [
+            15.7,
+            14.3,
+            10,
+            5.8
+          ]
+        }
+      ]
+    },
+    {
+      "id": 509,
+      "name": "谷歌长效接码（选对100% 来码，无售后）",
+      "categoryName": "谷歌",
+      "parentCategoryName": null,
+      "specs": [
+        {
+          "specName": "只能过反重力验证的码（60天左右有效期）",
+          "skipped": false,
+          "band": "低价小单",
+          "isLargeOrder": false,
+          "markupAmounts": [
+            5.85,
+            4.85,
+            2.85,
+            1.35
+          ],
+          "markupPercents": [
+            185.7,
+            154,
+            90.5,
+            42.9
+          ]
+        },
+        {
+          "specName": "能过首次人机的码（3天左右有效期）",
+          "skipped": false,
+          "band": "低价小单",
+          "isLargeOrder": false,
+          "markupAmounts": [
+            6.7,
+            5.7,
+            3.2,
+            1.7
+          ],
+          "markupPercents": [
+            106.3,
+            90.5,
+            50.8,
+            27
+          ]
+        },
+        {
+          "specName": "能过首次人机的码（23天左右有效期）",
+          "skipped": false,
+          "band": "低价小单",
+          "isLargeOrder": false,
+          "markupAmounts": [
+            6.6,
+            5.6,
+            3.1,
+            1.6
+          ],
+          "markupPercents": [
+            78.6,
+            66.7,
+            36.9,
+            19.1
+          ]
+        }
+      ]
+    },
+    {
+      "id": 51,
+      "name": "GPT PLUS【官方直充｜月卡｜质保30天订阅】",
+      "categoryName": "GPT（pro额度全体翻倍）",
+      "parentCategoryName": null,
+      "specs": [
+        {
+          "specName": "渠道1:质保开通卡密",
+          "skipped": false,
+          "band": "高客单价月卡",
+          "isLargeOrder": false,
+          "markupAmounts": [
+            12,
+            11,
+            9,
+            6
+          ],
+          "markupPercents": [
+            11,
+            10.1,
+            8.3,
+            5.6
+          ]
+        },
+        {
+          "specName": "渠道1:质保全程卡密",
+          "skipped": false,
+          "band": "高客单价月卡",
+          "isLargeOrder": false,
+          "markupAmounts": [
+            12,
+            11,
+            9,
+            6
+          ],
+          "markupPercents": [
+            11,
+            10.1,
+            8.3,
+            5.6
+          ]
+        },
+        {
+          "specName": "渠道3:质保开通卡密",
+          "skipped": false,
+          "band": "高客单价月卡",
+          "isLargeOrder": false,
+          "markupAmounts": [
+            14,
+            12,
+            10,
+            7
+          ],
+          "markupPercents": [
+            11.4,
+            9.8,
+            8.1,
+            5.7
+          ]
+        },
+        {
+          "specName": "渠道3:质保全程卡密",
+          "skipped": false,
+          "band": "高客单价月卡",
+          "isLargeOrder": false,
+          "markupAmounts": [
+            14,
+            12,
+            10,
+            7
+          ],
+          "markupPercents": [
+            11.2,
+            9.6,
+            8,
+            5.6
+          ]
+        }
+      ]
+    },
+    {
+      "id": 84,
+      "name": "🔥 超级低价--GPT Plus 一个月成品账号【质保全程订阅和封号】",
+      "categoryName": "GPT（pro额度全体翻倍）",
+      "parentCategoryName": null,
+      "specs": [
+        {
+          "specName": "plus（质保全程）",
+          "skipped": false,
+          "band": "中档月卡",
+          "isLargeOrder": false,
+          "markupAmounts": [
+            8.5,
+            7.5,
+            5.5,
+            3
+          ],
+          "markupPercents": [
+            14.4,
+            12.7,
+            9.3,
+            5.1
+          ]
+        },
+        {
+          "specName": "plus（质保首登）",
+          "skipped": false,
+          "band": "中档月卡",
+          "isLargeOrder": false,
+          "markupAmounts": [
+            7.2,
+            6.2,
+            4.7,
+            2.7
+          ],
+          "markupPercents": [
+            14.2,
+            12.2,
+            9.3,
+            5.4
+          ]
+        }
+      ]
+    },
+    {
+      "id": 220,
+      "name": "CodeX 实卡接码｜20-80 天有效｜一码基本能绑 3 个｜不保证 100% 成功｜不退款",
+      "categoryName": "GPT（pro额度全体翻倍）",
+      "parentCategoryName": null,
+      "specs": [
+        {
+          "specName": "默认规格",
+          "skipped": false,
+          "band": "低价小单",
+          "isLargeOrder": false,
+          "markupAmounts": [
+            6.65,
+            5.65,
+            3.15,
+            1.65
+          ],
+          "markupPercents": [
+            90.5,
+            76.9,
+            42.9,
+            22.5
+          ]
+        }
+      ]
+    },
+    {
+      "id": 267,
+      "name": "ChatGPT 5X 100 美刀官方充值",
+      "categoryName": "GPT（pro额度全体翻倍）",
+      "parentCategoryName": null,
+      "specs": [
+        {
+          "specName": "卡付充值(智利)",
+          "skipped": false,
+          "band": "超大额旗舰(5/0尾数)",
+          "isLargeOrder": true,
+          "markupAmounts": [
+            45,
+            40,
+            35,
+            30
+          ],
+          "markupPercents": [
+            7.6,
+            6.8,
+            5.9,
+            5.1
+          ]
+        },
+        {
+          "specName": "卡付充值(菲区)",
+          "skipped": false,
+          "band": "超大额旗舰(5/0尾数)",
+          "isLargeOrder": true,
+          "markupAmounts": [
+            45,
+            45,
+            40,
+            35
+          ],
+          "markupPercents": [
+            7.1,
+            7.1,
+            6.3,
+            5.6
+          ]
+        },
+        {
+          "specName": "账号没会员选择智利，账号有菲区plus 必须买菲区！！买错退款会扣手续费",
+          "skipped": true,
+          "band": "",
+          "isLargeOrder": false,
+          "markupAmounts": null,
+          "markupPercents": null
+        },
+        {
+          "specName": "IOS充值",
+          "skipped": false,
+          "band": "超大额旗舰(5/0尾数)",
+          "isLargeOrder": true,
+          "markupAmounts": [
+            45,
+            45,
+            40,
+            35
+          ],
+          "markupPercents": [
+            7.4,
+            7.4,
+            6.6,
+            5.8
+          ]
+        }
+      ]
+    },
+    {
+      "id": 268,
+      "name": "ChatGPT 200 美刀官方充值",
+      "categoryName": "GPT（pro额度全体翻倍）",
+      "parentCategoryName": null,
+      "specs": [
+        {
+          "specName": "卡充新开",
+          "skipped": false,
+          "band": "超大额旗舰(5/0尾数)",
+          "isLargeOrder": true,
+          "markupAmounts": [
+            65,
+            60,
+            55,
+            50
+          ],
+          "markupPercents": [
+            6.6,
+            6.1,
+            5.6,
+            5.1
+          ]
+        },
+        {
+          "specName": "iOS无视一切秒充",
+          "skipped": false,
+          "band": "超大额旗舰(5/0尾数)",
+          "isLargeOrder": true,
+          "markupAmounts": [
+            80,
+            75,
+            70,
+            65
+          ],
+          "markupPercents": [
+            6.5,
+            6.1,
+            5.7,
+            5.3
+          ]
+        }
+      ]
+    },
+    {
+      "id": 348,
+      "name": "最新ChatGPT 50X 500 美刀官方充值",
+      "categoryName": "GPT（pro额度全体翻倍）",
+      "parentCategoryName": null,
+      "specs": [
+        {
+          "specName": "智利低价区卡充",
+          "skipped": false,
+          "band": "超大额旗舰(5/0尾数)",
+          "isLargeOrder": true,
+          "markupAmounts": [
+            205,
+            195,
+            180,
+            160
+          ],
+          "markupPercents": [
+            6.6,
+            6.2,
+            5.8,
+            5.2
+          ]
+        },
+        {
+          "specName": "ios端充值",
+          "skipped": false,
+          "band": "超大额旗舰(5/0尾数)",
+          "isLargeOrder": true,
+          "markupAmounts": [
+            205,
+            195,
+            180,
+            160
+          ],
+          "markupPercents": [
+            6.5,
+            6.1,
+            5.7,
+            5.1
+          ]
+        }
+      ]
+    },
+    {
+      "id": 152,
+      "name": "GPT GO 官方直充月卡【真实付费开通！保证正规充值】",
+      "categoryName": "GPT（pro额度全体翻倍）",
+      "parentCategoryName": null,
+      "specs": [
+        {
+          "specName": "卡充【不可覆盖】",
+          "skipped": false,
+          "band": "中档月卡",
+          "isLargeOrder": false,
+          "markupAmounts": [
+            4.5,
+            4,
+            3,
+            1.5
+          ],
+          "markupPercents": [
+            16.1,
+            14.3,
+            10.7,
+            5.4
+          ]
+        },
+        {
+          "specName": "iOS充【可覆盖】",
+          "skipped": false,
+          "band": "中档月卡",
+          "isLargeOrder": false,
+          "markupAmounts": [
+            6.1,
+            5.1,
+            4.1,
+            2.1
+          ],
+          "markupPercents": [
+            16.1,
+            13.5,
+            10.8,
+            5.6
+          ]
+        },
+        {
+          "specName": "不可覆盖就是只能给没有订阅的号开通",
+          "skipped": true,
+          "band": "",
+          "isLargeOrder": false,
+          "markupAmounts": null,
+          "markupPercents": null
+        },
+        {
+          "specName": "可覆盖就是什么号都能开通",
+          "skipped": true,
+          "band": "",
+          "isLargeOrder": false,
+          "markupAmounts": null,
+          "markupPercents": null
+        }
+      ]
+    },
+    {
+      "id": 269,
+      "name": "ChatGPT 年PLUS会员 官方代充值",
+      "categoryName": "GPT（pro额度全体翻倍）",
+      "parentCategoryName": null,
+      "specs": [
+        {
+          "specName": "默认规格",
+          "skipped": false,
+          "band": "超大额旗舰(5/0尾数)",
+          "isLargeOrder": true,
+          "markupAmounts": [
+            80,
+            75,
+            70,
+            65
+          ],
+          "markupPercents": [
+            6.3,
+            6,
+            5.6,
+            5.2
+          ]
+        }
+      ]
+    },
+    {
+      "id": 213,
+      "name": "GPT专属邮箱普号|非日抛，适合个人长期使用 | 美国家宽注册 | 质保首登|稳定|带快速取件地址",
+      "categoryName": "GPT（pro额度全体翻倍）",
+      "parentCategoryName": null,
+      "specs": [
+        {
+          "specName": "默认规格",
+          "skipped": false,
+          "band": "低价小单",
+          "isLargeOrder": false,
+          "markupAmounts": [
+            5.2,
+            4.2,
+            2.7,
+            1.2
+          ],
+          "markupPercents": [
+            136.8,
+            110.5,
+            71.1,
+            31.6
+          ]
+        }
+      ]
+    },
+    {
+      "id": 510,
+      "name": "ChatGPT的Codex 点数充值（下单后卡密自助充值）",
+      "categoryName": "GPT（pro额度全体翻倍）",
+      "parentCategoryName": null,
+      "specs": [
+        {
+          "specName": "250 点",
+          "skipped": false,
+          "band": "高客单价月卡",
+          "isLargeOrder": false,
+          "markupAmounts": [
+            9,
+            8,
+            6,
+            4
+          ],
+          "markupPercents": [
+            11.3,
+            10,
+            7.5,
+            5
+          ]
+        },
+        {
+          "specName": "500 点",
+          "skipped": false,
+          "band": "高客单价月卡",
+          "isLargeOrder": false,
+          "markupAmounts": [
+            14.6,
+            13.6,
+            11.6,
+            8.6
+          ],
+          "markupPercents": [
+            9.4,
+            8.8,
+            7.5,
+            5.6
+          ]
+        },
+        {
+          "specName": "1000 点",
+          "skipped": false,
+          "band": "超大额旗舰(5/0尾数)",
+          "isLargeOrder": true,
+          "markupAmounts": [
+            25,
+            25,
+            20,
+            20
+          ],
+          "markupPercents": [
+            8.1,
+            8.1,
+            6.5,
+            6.5
+          ]
+        },
+        {
+          "specName": "2500 点",
+          "skipped": false,
+          "band": "超大额旗舰(5/0尾数)",
+          "isLargeOrder": true,
+          "markupAmounts": [
+            50,
+            50,
+            45,
+            40
+          ],
+          "markupPercents": [
+            6.3,
+            6.3,
+            5.7,
+            5.1
+          ]
+        }
+      ]
+    },
+    {
+      "id": 46,
+      "name": "Claude pro【官方直充｜月卡｜风控变低，但请看清楚商品介绍】",
+      "categoryName": "Claude",
+      "parentCategoryName": null,
+      "specs": [
+        {
+          "specName": "默认规格",
+          "skipped": false,
+          "band": "高客单价月卡",
+          "isLargeOrder": false,
+          "markupAmounts": [
+            14,
+            12,
+            10,
+            7
+          ],
+          "markupPercents": [
+            10.9,
+            9.3,
+            7.8,
+            5.5
+          ]
+        }
+      ]
+    },
+    {
+      "id": 597,
+      "name": "Claude pro 1个月官方直充成品账号（稳定）",
+      "categoryName": "Claude",
+      "parentCategoryName": null,
+      "specs": [
+        {
+          "specName": "默认规格",
+          "skipped": false,
+          "band": "超大额旗舰(5/0尾数)",
+          "isLargeOrder": true,
+          "markupAmounts": [
+            20,
+            20,
+            15,
+            15
+          ],
+          "markupPercents": [
+            8.2,
+            8.2,
+            6.2,
+            6.2
+          ]
+        }
+      ]
+    },
+    {
+      "id": 127,
+      "name": "Claude MAX5x/20x IOS 渠道官方订阅到你账号【 cdk自动充值】",
+      "categoryName": "Claude",
+      "parentCategoryName": null,
+      "specs": [
+        {
+          "specName": "5x",
+          "skipped": false,
+          "band": "超大额旗舰(5/0尾数)",
+          "isLargeOrder": true,
+          "markupAmounts": [
+            50,
+            50,
+            45,
+            40
+          ],
+          "markupPercents": [
+            6.3,
+            6.3,
+            5.6,
+            5
+          ]
+        },
+        {
+          "specName": "20x",
+          "skipped": false,
+          "band": "超大额旗舰(5/0尾数)",
+          "isLargeOrder": true,
+          "markupAmounts": [
+            100,
+            95,
+            90,
+            80
+          ],
+          "markupPercents": [
+            6.4,
+            6.1,
+            5.8,
+            5.2
+          ]
+        }
+      ]
+    },
+    {
+      "id": 285,
+      "name": "GROK 专属普号（没有会员的普通号 适合用来开通 grok 会员）",
+      "categoryName": "GROK-推特X-cursor",
+      "parentCategoryName": null,
+      "specs": [
+        {
+          "specName": "默认规格",
+          "skipped": false,
+          "band": "低价小单",
+          "isLargeOrder": false,
+          "markupAmounts": [
+            5.1,
+            4.1,
+            2.6,
+            1.1
+          ],
+          "markupPercents": [
+            130.8,
+            105.1,
+            66.7,
+            28.3
+          ]
+        }
+      ]
+    },
+    {
+      "id": 499,
+      "name": "Grok·X推特·Cursor 8 美刀三合一订阅 Plus 月卡",
+      "categoryName": "GROK-推特X-cursor",
+      "parentCategoryName": null,
+      "specs": [
+        {
+          "specName": "默认规格",
+          "skipped": false,
+          "band": "中档月卡",
+          "isLargeOrder": false,
+          "markupAmounts": [
+            7.5,
+            6.5,
+            5,
+            3
+          ],
+          "markupPercents": [
+            13.6,
+            11.8,
+            9.1,
+            5.5
+          ]
+        }
+      ]
+    },
+    {
+      "id": 501,
+      "name": "Grok·X·Cursor 三合一订阅 30美刀 Premium 月卡",
+      "categoryName": "GROK-推特X-cursor",
+      "parentCategoryName": null,
+      "specs": [
+        {
+          "specName": "默认规格",
+          "skipped": false,
+          "band": "超大额旗舰(5/0尾数)",
+          "isLargeOrder": true,
+          "markupAmounts": [
+            20,
+            20,
+            15,
+            15
+          ],
+          "markupPercents": [
+            8.9,
+            8.9,
+            6.7,
+            6.7
+          ]
+        }
+      ]
+    },
+    {
+      "id": 502,
+      "name": "Grok·X·Cursor 三合一订阅 100美刀 Super 月卡",
+      "categoryName": "GROK-推特X-cursor",
+      "parentCategoryName": null,
+      "specs": [
+        {
+          "specName": "默认规格",
+          "skipped": false,
+          "band": "超大额旗舰(5/0尾数)",
+          "isLargeOrder": true,
+          "markupAmounts": [
+            50,
+            50,
+            45,
+            40
+          ],
+          "markupPercents": [
+            6.8,
+            6.8,
+            6.1,
+            5.5
+          ]
+        }
+      ]
+    },
+    {
+      "id": 503,
+      "name": "Grok·X·Cursor 三合一订阅 200美刀 Ultra 月卡",
+      "categoryName": "GROK-推特X-cursor",
+      "parentCategoryName": null,
+      "specs": [
+        {
+          "specName": "默认规格",
+          "skipped": false,
+          "band": "超大额旗舰(5/0尾数)",
+          "isLargeOrder": true,
+          "markupAmounts": [
+            95,
+            90,
+            85,
+            75
+          ],
+          "markupPercents": [
+            6.6,
+            6.2,
+            5.9,
+            5.2
+          ]
+        }
+      ]
+    },
+    {
+      "id": 442,
+      "name": "muse成品账号｜10/300亿额度｜仅质保发货后1小时内",
+      "categoryName": "muse AI",
+      "parentCategoryName": null,
+      "specs": [
+        {
+          "specName": "10亿额度",
+          "skipped": false,
+          "band": "低价小单",
+          "isLargeOrder": false,
+          "markupAmounts": [
+            5.6,
+            4.6,
+            2.6,
+            1.1
+          ],
+          "markupPercents": [
+            127.3,
+            104.5,
+            59.1,
+            25
+          ]
+        },
+        {
+          "specName": "300亿额度",
+          "skipped": false,
+          "band": "低价小单",
+          "isLargeOrder": false,
+          "markupAmounts": [
+            8.5,
+            7.5,
+            4.5,
+            2
+          ],
+          "markupPercents": [
+            68,
+            60,
+            36,
+            16
+          ]
+        }
+      ]
+    },
+    {
+      "id": 544,
+      "name": "Heygen Pro 1个月会员账号",
+      "categoryName": "heygen",
+      "parentCategoryName": null,
+      "specs": [
+        {
+          "specName": "默认规格",
+          "skipped": false,
+          "band": "超大额旗舰(5/0尾数)",
+          "isLargeOrder": true,
+          "markupAmounts": [
+            15,
+            15,
+            10,
+            10
+          ],
+          "markupPercents": [
+            7.9,
+            7.9,
+            5.3,
+            5.3
+          ]
+        }
+      ]
+    },
+    {
+      "id": 172,
+      "name": "CANVA PRO SLOT年费会员代开通（质保1年）",
+      "categoryName": "设计类AI",
+      "parentCategoryName": null,
+      "specs": [
+        {
+          "specName": "默认规格",
+          "skipped": false,
+          "band": "中档月卡",
+          "isLargeOrder": false,
+          "markupAmounts": [
+            7.5,
+            6.5,
+            5,
+            3
+          ],
+          "markupPercents": [
+            14.2,
+            12.3,
+            9.4,
+            5.7
+          ]
+        }
+      ]
+    },
+    {
+      "id": 752,
+      "name": "Kling可灵 AI Standard 账号 1 个月 — 660–1000 积分（质保 2 天）",
+      "categoryName": "可灵",
+      "parentCategoryName": null,
+      "specs": [
+        {
+          "specName": "默认规格",
+          "skipped": false,
+          "band": "中档月卡",
+          "isLargeOrder": false,
+          "markupAmounts": [
+            6.1,
+            5.1,
+            4.1,
+            2.1
+          ],
+          "markupPercents": [
+            16.3,
+            13.6,
+            11,
+            5.7
+          ]
+        }
+      ]
+    },
+    {
+      "id": 515,
+      "name": "CapCut（国际剪映）个人版 pro 账号 1 个月会员",
+      "categoryName": "CapCut",
+      "parentCategoryName": "其他自媒体会员（如据说可以用 opus5.5 的 Microsoft）",
+      "specs": [
+        {
+          "specName": "默认规格",
+          "skipped": false,
+          "band": "低价小单",
+          "isLargeOrder": false,
+          "markupAmounts": [
+            8.2,
+            7.2,
+            4.2,
+            1.7
+          ],
+          "markupPercents": [
+            69.5,
+            61,
+            35.6,
+            14.5
+          ]
+        }
+      ]
+    },
+    {
+      "id": 378,
+      "name": "YouTube premium会员- 月费cdk",
+      "categoryName": "youtube-油管",
+      "parentCategoryName": "其他自媒体会员（如据说可以用 opus5.5 的 Microsoft）",
+      "specs": [
+        {
+          "specName": "个人会员",
+          "skipped": false,
+          "band": "中档月卡",
+          "isLargeOrder": false,
+          "markupAmounts": [
+            6,
+            5.5,
+            4,
+            2.5
+          ],
+          "markupPercents": [
+            14.3,
+            13.1,
+            9.5,
+            6
+          ]
+        },
+        {
+          "specName": "家庭会员",
+          "skipped": false,
+          "band": "高客单价月卡",
+          "isLargeOrder": false,
+          "markupAmounts": [
+            9,
+            8,
+            7,
+            5
+          ],
+          "markupPercents": [
+            10.7,
+            9.5,
+            8.3,
+            6
+          ]
+        }
+      ]
+    },
+    {
+      "id": 489,
+      "name": "Microsoft Office 365 plus 成品账号-12 个月",
+      "categoryName": "Microsoft",
+      "parentCategoryName": "其他自媒体会员（如据说可以用 opus5.5 的 Microsoft）",
+      "specs": [
+        {
+          "specName": "默认规格",
+          "skipped": false,
+          "band": "低价小单",
+          "isLargeOrder": false,
+          "markupAmounts": [
+            6.2,
+            5.2,
+            3.2,
+            1.2
+          ],
+          "markupPercents": [
+            91.2,
+            76.5,
+            47.1,
+            17.7
+          ]
+        }
+      ]
+    }
+  ]
+}
