@@ -7,8 +7,8 @@
  * 输出严禁展示拿货价/成本价的 pricing-plan.json、pricing-table.md 与 Cua 定价计划。
  */
 
-import {validatePlan,key} from './cua_pricing.mjs';
-import {categoryItems,matrix,prices} from './catalog.mjs';
+import { validateFour, validatePlan, key } from './cua_pricing.mjs';
+import { categoryItems, matrix, prices } from './catalog.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import http from 'node:http';
@@ -34,12 +34,12 @@ const PROFILE_PRESETS = {
     key: 'balanced',
     shortName: '标准推荐档（推荐）',
     label: '标准推荐档（balanced，推荐）',
-    tagline: '兼顾成交率与毛利——沿用已验证的省心防亏默认档',
+    tagline: '参照人民的 AI 每个规格的实际四档价差，优先使用固定金额',
     scene: '新手首选、稳健成交与利润平衡',
     globalDefaultPct: [10, 10, 7, 5],
     globalDefaultAmount: [10, 10, 7, 5],
     recommendedMarkupDesc:
-      '全局兜底加金额 +¥10 / +¥10 / +¥7 / +¥5（遵循 renmindeai.com 游客=普通>高级>合伙人逻辑）；逐品加金额参考：低价小单游客 +¥5~8、中档月卡 +¥3~11、高客单月卡 +¥9~17、超大额旗舰 +¥15~65+（四档凑 5/0 尾数）',
+      '固定金额默认 10 / 10 / 7 / 5 元。标准档按人民的 AI 四档价差逐规格生成，保留同价和例外，按安全底线和大额尾数调整。',
     bandRecommendations: [
       {
         band: '低价小单（试用/短卡）',
@@ -180,7 +180,8 @@ const PROFILE_PRESETS = {
 };
 
 function printHelp() {
-  console.log(`
+  console.log(
+    `
 AI 会员分站双口径加价幅度推荐与批量改价工具（零依赖 Node.js 18+）
 原则：不展示易过时的拿货价，仅展示「加金额 (+¥)」与「加百分比 (+%)」双口径推荐！
 
@@ -189,8 +190,8 @@ AI 会员分站双口径加价幅度推荐与批量改价工具（零依赖 Node
 
 选项:
   --upstream <URL>                   上游公开接口基址（默认：https://www.renmindeai.com）
-  --reprice-conflicts                仅在明确同意后按实时算法替换不安全的旧预置
-  --preset-only                      极速离线模式：直接加载 1:1 预置加价模板 templates/pricing-preset.json（免网络请求）
+  --reprice-conflicts                仅在明确同意后更新价差、底线或尾数变化的规格
+  --preset-only                      极速离线模式：直接加载 人民的 AI 参考预置加价模板 templates/pricing-preset.json（免网络请求）
   --from-file <路径>                 从本地 JSON 快照离线生成（可选，默认实时拉取）
   --out-dir <目录>                   输出目录（默认：./ai-site-output）
   --margin-profile <档位>            利润档位：balanced（推荐默认）| low | high | custom
@@ -202,7 +203,7 @@ AI 会员分站双口径加价幅度推荐与批量改价工具（零依赖 Node
   --tier3-name <名称>                第3档等级名称（默认：AI合伙人）
   --help, -h                         显示帮助信息
 
-4 种利润档位说明（默认按加金额 +¥ 推荐与写入，遵循 renmindeai.com 游客=普通>高级>合伙人逻辑；全档位强制覆盖 4% 支付宝通道费 >= +5%、0 倒挂、大额 5/0 尾数保护）：
+4 种利润档位说明（默认按加金额 +¥ 推荐与写入，游客 ≥ 普通 ≥ 高级 ≥ 合伙人；全档位强制覆盖 4% 支付宝通道费 >= +5%、0 倒挂、大额 5/0 尾数保护）：
   1. balanced（推荐默认）  全局兜底 +¥10 / +¥10 / +¥7 / +¥5   兼顾成交率与毛利
   2. low（薄利走量抢单）   全局兜底  +¥8 /  +¥8 / +¥6 / +¥5   低价拉新冲首单
   3. high（高毛利稳赚）    全局兜底 +¥18 / +¥15 / +¥10 / +¥6  私域高信任客户多赚
@@ -219,7 +220,8 @@ AI 会员分站双口径加价幅度推荐与批量改价工具（零依赖 Node
   node scripts/generate_pricing.mjs --margin-profile high --out-dir ./ai-site-output
   node scripts/generate_pricing.mjs --margin-profile custom --retail-margin 15 --out-dir ./ai-site-output
   node scripts/generate_pricing.mjs --margin-profile custom --custom-margins 20,16,10,6 --out-dir ./ai-site-output
-`.trim());
+`.trim()
+  );
 }
 
 function parseArgs(argv) {
@@ -241,7 +243,7 @@ function parseArgs(argv) {
 
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
-    if (arg === '--reprice-conflicts') opts.reprice=true;
+    if (arg === '--reprice-conflicts') opts.reprice = true;
     else if (arg === '--help' || arg === '-h') {
       opts.help = true;
     } else if (arg === '--preset-only') {
@@ -259,13 +261,17 @@ function parseArgs(argv) {
     } else if (arg.startsWith('--out-dir=')) {
       opts.outDir = arg.slice('--out-dir='.length);
     } else if (arg === '--margin-profile') {
-      opts.marginProfile = String(argv[++i] ?? '').trim().toLowerCase();
+      opts.marginProfile = String(argv[++i] ?? '')
+        .trim()
+        .toLowerCase();
       opts.marginProfileExplicit = true;
     } else if (arg.startsWith('--margin-profile=')) {
       opts.marginProfile = arg.slice('--margin-profile='.length).trim().toLowerCase();
       opts.marginProfileExplicit = true;
     } else if (arg === '--markup-mode') {
-      opts.markupMode = String(argv[++i] ?? '').trim().toLowerCase();
+      opts.markupMode = String(argv[++i] ?? '')
+        .trim()
+        .toLowerCase();
     } else if (arg.startsWith('--markup-mode=')) {
       opts.markupMode = arg.slice('--markup-mode='.length).trim().toLowerCase();
     } else if (arg === '--retail-margin') {
@@ -328,7 +334,9 @@ function formatPercentLabel(n) {
 }
 
 function parsePercentNumber(raw, label) {
-  const cleaned = String(raw ?? '').trim().replace(/%$/, '');
+  const cleaned = String(raw ?? '')
+    .trim()
+    .replace(/%$/, '');
   if (!cleaned) throw new Error(`${label} 不能为空`);
   const num = Number(cleaned);
   if (!Number.isFinite(num) || num < 0) {
@@ -386,7 +394,9 @@ function resolveMarginProfile(opts) {
   }
 
   if (profileKey !== 'custom' && (hasRetail || hasCustom4)) {
-    throw new Error(`--retail-margin / --custom-margins 仅可与 --margin-profile custom 配合使用（当前为 ${profileKey}）。`);
+    throw new Error(
+      `--retail-margin / --custom-margins 仅可与 --margin-profile custom 配合使用（当前为 ${profileKey}）。`
+    );
   }
 
   if (profileKey !== 'custom') {
@@ -449,7 +459,10 @@ function resolveMarginProfile(opts) {
     const isWhole = Number.isInteger(g);
     const snap = (v) => (isWhole ? Math.round(v) : round1(v));
 
-    const t3 = Math.max(MIN_SAFE_MARGIN_PCT, Math.min(g, snap(MIN_SAFE_MARGIN_PCT + Math.max(0, g - 10) * 0.2)));
+    const t3 = Math.max(
+      MIN_SAFE_MARGIN_PCT,
+      Math.min(g, snap(MIN_SAFE_MARGIN_PCT + Math.max(0, g - 10) * 0.2))
+    );
     const t2 = Math.max(t3, Math.min(g, snap(t3 + (g - t3) * 0.45)));
     const t1 = Math.max(t2, Math.min(g, snap(t3 + (g - t3) * 0.8)));
 
@@ -463,14 +476,15 @@ function resolveMarginProfile(opts) {
       .map((s) => s.trim())
       .filter((s) => s.length > 0);
     if (parts.length !== 4) {
-      throw new Error(`--custom-margins 必须提供 4 档逗号分隔百分比（游客,第1档,第2档,第3档），例如 20,16,10,6，收到: ${opts.customMargins}`);
+      throw new Error(
+        `--custom-margins 必须提供 4 档逗号分隔百分比（游客,第1档,第2档,第3档），例如 20,16,10,6，收到: ${opts.customMargins}`
+      );
     }
     const rawVals = parts.map((p, idx) => parsePercentNumber(p, `--custom-margins 第${idx + 1}档`));
     const belowFloor = rawVals.some((v) => v < MIN_SAFE_MARGIN_PCT);
     const clamped = rawVals.map((v) => round1(Math.max(MIN_SAFE_MARGIN_PCT, v)));
 
-    const wasInverted =
-      clamped[0] < clamped[1] || clamped[1] < clamped[2] || clamped[2] < clamped[3];
+    const wasInverted = clamped[0] < clamped[1] || clamped[1] < clamped[2] || clamped[2] < clamped[3];
     const normalized = [...clamped];
     // 从低档向高档修正，确保满足 g >= t1 >= t2 >= t3 >= 5%，且绝不低于保本线
     for (let i = 2; i >= 0; i--) {
@@ -638,10 +652,16 @@ function computeSpecPricing(rawBasePrice, algorithmParams) {
           : algorithmParams.smallAdds[2];
     p0 = Math.max(Math.ceil(basePrice + guestAdd), Math.ceil(effectiveFloor));
     p3 = round2(
-      Math.min(p0, Math.max(effectiveFloor, ceilHalf(basePrice + (p0 - basePrice) * algorithmParams.tierRatios.small[0])))
+      Math.min(
+        p0,
+        Math.max(effectiveFloor, ceilHalf(basePrice + (p0 - basePrice) * algorithmParams.tierRatios.small[0]))
+      )
     );
     p2 = round2(
-      Math.max(p3, Math.min(p0, roundHalf(basePrice + (p0 - basePrice) * algorithmParams.tierRatios.small[1])))
+      Math.max(
+        p3,
+        Math.min(p0, roundHalf(basePrice + (p0 - basePrice) * algorithmParams.tierRatios.small[1]))
+      )
     );
     p1 = round2(Math.max(p2, Math.min(p0, roundHalf(p0 - 1))));
   } else if (basePrice < 80) {
@@ -657,8 +677,12 @@ function computeSpecPricing(rawBasePrice, algorithmParams) {
     const rate = basePrice < 130 ? algorithmParams.upperMidRates[0] : algorithmParams.upperMidRates[1];
     p3 = round2(Math.max(effectiveFloor, Math.ceil(effectiveFloor)));
     p0 = round2(Math.max(p3, Math.round(basePrice * (1 + rate))));
-    p2 = round2(Math.max(p3, Math.min(p0, Math.round(p3 + (p0 - p3) * algorithmParams.tierRatios.upperMid[0]))));
-    p1 = round2(Math.max(p2, Math.min(p0, Math.round(p3 + (p0 - p3) * algorithmParams.tierRatios.upperMid[1]))));
+    p2 = round2(
+      Math.max(p3, Math.min(p0, Math.round(p3 + (p0 - p3) * algorithmParams.tierRatios.upperMid[0])))
+    );
+    p1 = round2(
+      Math.max(p2, Math.min(p0, Math.round(p3 + (p0 - p3) * algorithmParams.tierRatios.upperMid[1])))
+    );
   } else {
     band = '超大额旗舰';
     p0 = 190; // 进入下方大额 5/0 统一凑整逻辑
@@ -708,6 +732,56 @@ function computeSpecPricing(rawBasePrice, algorithmParams) {
   return result;
 }
 
+// The reference shows retail tiers, not a reseller's cost structure. Use differences
+// in cents and apply the reseller's own minimum once, at the partner tier.
+const basisNames = {
+  matched: '双表推算',
+  adjusted: '底线或尾数调整',
+  ladder: '按价差估算',
+  live: '实时价差更新',
+  new: '新品价差估算'
+};
+function referencePricing(values, anchor = 0) {
+  if (values.every((n) => n >= 9999)) return { skipped: true, reason: '占位指引规格(>=9999)' };
+  if (
+    values.length !== 4 ||
+    values.some((v, i) => !Number.isFinite(v) || v <= 0 || v >= 9999 || (i && v > values[i - 1]))
+  ) {
+    throw new Error('参考站四档价格异常，请核实规格');
+  }
+  const cents = (n) => Math.round((n + Number.EPSILON) * 100);
+  const tiers = values.map(cents);
+  if (tiers.some((n, i) => n / 100 !== values[i])) throw new Error('参考价精度超过分，请人工核对');
+  const base = tiers[3];
+  const minimum = Math.max(Math.ceil((base * MIN_SAFE_MARGIN_PCT) / 100), base < 1000 ? 100 : 50);
+  const partner = Math.max(minimum, cents(anchor));
+  const adds = tiers.map((v) => partner + v - base);
+  const large = base >= 18000 || base + adds[0] >= 19000;
+  if (large) {
+    const bottom = Math.ceil((base + partner) / 500) * 500;
+    adds[3] = bottom - base;
+    for (let i = 2; i >= 0; --i) {
+      const target = bottom + Math.round((tiers[i] - base) / 500) * 500 - base;
+      adds[i] = tiers[i] === tiers[i + 1] ? adds[i + 1] : Math.max(target, adds[i + 1] + 500);
+    }
+  }
+  if (base + adds[0] >= 999900) throw new Error('推荐价格触及占位范围，请人工核对');
+  const markupAmounts = adds.map((n) => n / 100);
+  const floor = (base + minimum) / 100;
+  const result = {
+    skipped: false,
+    band: large ? '大额参考（5/0 尾数）' : '四档价差参考',
+    isLargeOrder: large,
+    markupAmounts,
+    markupPercents: deriveSafeMarkupPercents(base / 100, floor, markupAmounts),
+    _internalPrices: adds.map((n) => (base + n) / 100),
+    _internalFloor: floor,
+    _internalBase: base / 100
+  };
+  assertPricingValid(base / 100, result);
+  return result;
+}
+
 function assertPricingValid(basePrice, result) {
   if (result.skipped) return;
   const [p0, p1, p2, p3] = result._internalPrices;
@@ -721,7 +795,9 @@ function assertPricingValid(basePrice, result) {
   if (!(m0 + 1e-6 >= m1 && m1 + 1e-6 >= m2 && m2 + 1e-6 >= m3 && m3 >= -1e-6)) {
     throw new Error(`加金额倒挂断言失败: markups=${JSON.stringify(result.markupAmounts)}`);
   }
-  if (!(pct0 + 1e-6 >= pct1 && pct1 + 1e-6 >= pct2 && pct2 + 1e-6 >= pct3 && pct3 + 1e-6 >= MIN_SAFE_MARGIN_PCT)) {
+  if (
+    !(pct0 + 1e-6 >= pct1 && pct1 + 1e-6 >= pct2 && pct2 + 1e-6 >= pct3 && pct3 + 1e-6 >= MIN_SAFE_MARGIN_PCT)
+  ) {
     throw new Error(`加百分比倒挂或低于保本线断言失败: percents=${JSON.stringify(result.markupPercents)}`);
   }
   if (p3 + 1e-6 < floor) {
@@ -774,7 +850,10 @@ function detectHttpProxyUrl() {
   }
   if (raw.includes('=') && raw.includes(';')) {
     const parts = Object.fromEntries(
-      raw.split(';').map((s) => s.split('=').map((x) => x.trim())).filter((p) => p.length === 2)
+      raw
+        .split(';')
+        .map((s) => s.split('=').map((x) => x.trim()))
+        .filter((p) => p.length === 2)
     );
     raw = parts.https || parts.http || '';
   }
@@ -913,7 +992,6 @@ function flattenCategories(nodes, parentName = '', out = []) {
   return out;
 }
 
-
 function cleanSpecName(rawSpec) {
   const text = String(rawSpec || '默认规格')
     .replace(/^类型[:：]\s*/, '')
@@ -951,7 +1029,7 @@ async function loadFromUpstream(upstream) {
 
   const uniqueItems = new Map();
   for (const cat of orderedCats) {
-    const rows = await categoryItems(upstream,cat.id,fetchJson);
+    const rows = await categoryItems(upstream, cat.id, fetchJson);
     for (const row of rows) {
       const id = Number(row.id);
       if (!Number.isFinite(id)) continue;
@@ -973,9 +1051,16 @@ async function loadFromUpstream(upstream) {
       `${upstream}/user/api/index/commodityDetail?commodityId=${encodeURIComponent(item.id)}`
     );
     if (!detailResp || detailResp.code === 0 || !detailResp.data) {
-      throw new Error('商品明细拉取失败 '+item.id);
+      throw new Error('商品明细拉取失败 ' + item.id);
     }
     const d = detailResp.data;
+    if (
+      upstream === 'https://www.renmindeai.com' &&
+      JSON.stringify(d.level_price_compare_heads?.map((h) => h.name)) !==
+        JSON.stringify(['网站零售价', '普通会员', '高级会员', 'AI合伙人'])
+    ) {
+      throw new Error('参考站四档名称或顺序已变，请核实商品 ' + item.id);
+    }
     const realCat = categoryById.get(Number(d.category_id));
     const categoryName =
       realCat && !AGGREGATE_CATEGORY_NAMES.has(realCat.name) ? realCat.name : item.categoryName;
@@ -1054,12 +1139,32 @@ function buildPricingMarkdown(plan) {
     `- 数据来源：${meta.source}`,
     `- **当前所选利润档位**：**${meta.marginProfileLabel}**（${meta.marginProfileTagline}）`,
     `- **默认写入方式**：\`${meta.markupMode}\` — ${meta.markupModeLabel}`,
-    `- **后台全局兜底（${globalModeTag}，遵循 renmindeai.com 游客=普通>高级>合伙人逻辑）**：\`${globalMarkupStr}\`（游客 / ${tierNames[0]} / ${tierNames[1]} / ${tierNames[2]}）`,
+    `- **后台全局兜底（${globalModeTag}）**：\`${globalMarkupStr}\`（游客 / ${tierNames[0]} / ${tierNames[1]} / ${tierNames[2]}）`,
     `- **双口径幅度概览**：${meta.recommendedMarkupDesc}`,
     `- 覆盖在售商品：**${stats.totalProducts}** 个｜总规格：**${stats.totalSpecs}** 个｜已精配：**${stats.pricedSpecs}** 个｜跳过 ¥9999 占位：**${stats.skippedPlaceholderSpecs}** 个`,
-    meta.offlinePreset ? "离线预置，未验实时底线和尾数" : `- 质量断言：价格倒挂 **${stats.inversionCount}**｜百分比倒挂 **${stats.percentInversionCount}**｜大额 5/0 尾数违例 **${stats.largeOrderRoundingViolations}**｜低于保本底线（金额/百分比） **${stats.belowFloorCount} / ${stats.percentBelowFloorCount}**`
+    meta.offlinePreset
+      ? '离线预置，未验实时底线和尾数'
+      : `- 质量断言：价格倒挂 **${stats.inversionCount}**｜百分比倒挂 **${stats.percentInversionCount}**｜大额 5/0 尾数违例 **${stats.largeOrderRoundingViolations}**｜低于保本底线（金额/百分比） **${stats.belowFloorCount} / ${stats.percentBelowFloorCount}**`
   ];
 
+  if (meta.basisCounts) {
+    lines.push(
+      '',
+      '人民的 AI 参考 · ' +
+        meta.referenceDate +
+        ' 快照 · 游客与普通同价 ' +
+        meta.equalFirstTiers +
+        ' 个规格。'
+    );
+    lines.push(
+      Object.entries(meta.basisCounts)
+        .map(([k, n]) => basisNames[k] + ' ' + n)
+        .join(' / ')
+    );
+    lines.push(
+      '双表推算依据同 ID 同规格的公开价差，未直接读取商家后台。底线或尾数调整项已重新计算。按价差估算项和新品以本分站安全底线确定合伙人加价。'
+    );
+  }
   if (Array.isArray(meta.warnings) && meta.warnings.length > 0) {
     lines.push('');
     for (const w of meta.warnings) {
@@ -1084,7 +1189,7 @@ function buildPricingMarkdown(plan) {
 
   lines.push(
     '',
-    '> 也可使用自定义利润档：`--margin-profile custom --retail-margin 15`（快捷期望加价）或 `--margin-profile custom --custom-margins 20,16,10,6`（精确四档）；切换写入方式可加 `--markup-mode amount`（默认固定元）或 `--markup-mode percent`（百分比浮动）。所有档位均强制覆盖支付宝 4% 通道费底线（最低档加价 `>= +5%`）、0 倒挂、大额 `5/0` 尾数。',
+    '> 也可使用自定义利润档：`--margin-profile custom --retail-margin 15`（快捷期望加价）或 `--margin-profile custom --custom-margins 20,16,10,6`（精确四档）；切换写入方式可加 `--markup-mode amount`（默认固定元）或 `--markup-mode percent`（百分比浮动）。实时逐规格计划检查四档顺序和最低加价 5%。大额尾数仅针对固定金额模式下的当前报价。',
     '',
     '## 二、四档价格带双口径加价幅度推荐（当前档位）',
     '',
@@ -1117,7 +1222,7 @@ function buildPricingMarkdown(plan) {
         const amtStr = s.markupAmountLabels.join(' / ');
         const pctStr = s.markupPercentLabels.join(' / ');
         lines.push(
-          `| ${p.id} | ${catDisp} | ${p.name.replace(/\|/g, '｜')} | ${s.specName.replace(/\|/g, '｜')} | ${amtStr} | ${pctStr} | ${s.band} |`
+          `| ${p.id} | ${catDisp} | ${p.name.replace(/\|/g, '｜')} | ${s.specName.replace(/\|/g, '｜')} | ${amtStr} | ${pctStr} | ${s.band}${s.basis ? ' · ' + basisNames[s.basis] : ''} |`
         );
       }
     }
@@ -1173,9 +1278,9 @@ async function main() {
       process.exit(0);
     }
 
-    const invalid=path.resolve(opts.outDir,'pricing-plan.status');
-    fs.mkdirSync(path.dirname(invalid),{recursive:true});
-    fs.writeFileSync(invalid,'计划未完成，勿沿用旧文件');
+    const invalid = path.resolve(opts.outDir, 'pricing-plan.status');
+    fs.mkdirSync(path.dirname(invalid), { recursive: true });
+    fs.writeFileSync(invalid, '计划未完成，勿沿用旧文件');
     const profile = resolveMarginProfile(opts);
     for (const w of profile.warnings) {
       console.warn(w);
@@ -1196,17 +1301,49 @@ async function main() {
       percentBelowFloorCount: 0
     };
 
-    const conflicts=[];
+    const conflicts = [];
     const pricedProducts = [];
-    const fixed = profile.key==='balanced' && opts.markupMode==='amount';
-    const preset = JSON.parse(fs.readFileSync(PRESET_TEMPLATE_PATH,'utf8'));
-    const known = new Map(preset.products.flatMap(p=>p.specs.map(s=>[key(p.id,s.specName),s])));
+    const fixed = profile.key === 'balanced' && opts.markupMode === 'amount';
+    const preset = JSON.parse(fs.readFileSync(PRESET_TEMPLATE_PATH, 'utf8'));
+    const known = new Map(preset.products.flatMap((p) => p.specs.map((s) => [key(p.id, s.specName), s])));
+    if (profile.key === 'balanced' && opts.markupMode === 'percent') {
+      profile.tagline = '百分比模式按价格带计算，随行情浮动';
+      profile.recommendedMarkupDesc = '全局兜底 +10% / +10% / +7% / +5%，逐规格按价格带计算。';
+    }
+    if (fixed) {
+      profile.bandRecommendations = [
+        {
+          band: '常规规格',
+          amountRecommend: '沿用参考站的四档价差',
+          percentRecommend: '仅作换算参考',
+          tip: '游客和普通会员同价时保持同价，有差价时保留差价'
+        },
+        {
+          band: '大额规格',
+          amountRecommend: '四档售价按 5 元取整',
+          percentRecommend: '不保证百分比模式尾数',
+          tip: '保留档位次序与同价关系'
+        },
+        {
+          band: '新品或缺少可靠基准',
+          amountRecommend: '按参考站价差估算',
+          percentRecommend: '仅作换算参考',
+          tip: '合伙人档按本分站最低加价标准起算'
+        }
+      ];
+    }
     if (opts.presetOnly) {
-      if(!Array.isArray(preset.globalDefaultMarkup)||preset.globalDefaultMarkup.length!==4)throw new Error("预置缺少全局四档");
-      if(!fixed || opts.fromFile || opts.reprice) throw new Error('--preset-only 仅支持标准档固定金额，其他档位请使用实时目录');
+      if (!Array.isArray(preset.globalDefaultMarkup) || preset.globalDefaultMarkup.length !== 4)
+        throw new Error('预置缺少全局四档');
+      if (!fixed || opts.fromFile || opts.reprice)
+        throw new Error('--preset-only 仅支持标准档固定金额，其他档位请使用实时目录');
       profile.warnings.push('离线预置仅校验四档和顺序，未核验实时目录、保本或尾数。');
-      sourceLabel = `1:1 预置模板 (${path.basename(PRESET_TEMPLATE_PATH)})`;
-      if (Array.isArray(preset.globalDefaultMarkup) && preset.globalDefaultMarkup.length === 4 && opts.markupMode !== 'percent') {
+      sourceLabel = `人民的 AI 参考预置模板 (${path.basename(PRESET_TEMPLATE_PATH)})`;
+      if (
+        Array.isArray(preset.globalDefaultMarkup) &&
+        preset.globalDefaultMarkup.length === 4 &&
+        opts.markupMode !== 'percent'
+      ) {
         profile.globalDefaultMarkup = preset.globalDefaultMarkup.map((x) => String(x).replace(/\.00$/, ''));
       }
       for (const p of preset.products || []) {
@@ -1236,7 +1373,8 @@ async function main() {
             specName: s.specName,
             rawSpec: s.specName,
             skipped: false,
-            band: s.band || '预置1:1',
+            basis: s.basis,
+            band: s.band || '参考预置',
             isLargeOrder: Boolean(s.isLargeOrder),
             markupAmounts,
             markupPercents,
@@ -1258,9 +1396,7 @@ async function main() {
         }
       }
     } else {
-      const catalog = opts.fromFile
-        ? loadFromFile(opts.fromFile)
-        : await loadFromUpstream(opts.upstream);
+      const catalog = opts.fromFile ? loadFromFile(opts.fromFile) : await loadFromUpstream(opts.upstream);
       sourceLabel = catalog.source;
       stats.excludedTestCategories = catalog.excludedTestCategories;
 
@@ -1275,7 +1411,12 @@ async function main() {
             upstreamPrices.length >= 4 ? upstreamPrices[3] : Math.min(...upstreamPrices);
 
           stats.totalSpecs++;
-          const computed = computeSpecPricing(internalBasePrice, profile.algorithmParams);
+          const old = fixed && known.get(key(product.id, specName));
+          const anchored = old && !old.skipped;
+          if (anchored) validateFour(old.markupAmounts, 'amount');
+          const computed = fixed
+            ? referencePricing(upstreamPrices, anchored ? old.markupAmounts[3] : 0)
+            : computeSpecPricing(internalBasePrice, profile.algorithmParams);
           if (computed.skipped) {
             stats.skippedPlaceholderSpecs++;
             specs.push({
@@ -1287,15 +1428,12 @@ async function main() {
             continue;
           }
 
-          const old=fixed && known.get(key(product.id,specName));
-          if(old && !old.skipped){
-            const original={...computed};
-            computed.markupAmounts=old.markupAmounts;
-            computed._internalPrices=old.markupAmounts.map(n=>round2(n+internalBasePrice));
-            computed.markupPercents=deriveSafeMarkupPercents(internalBasePrice,computed._internalFloor,old.markupAmounts);
-            try{assertPricingValid(internalBasePrice,computed)}catch{
-              conflicts.push(key(product.id,specName));
-              Object.assign(computed,original);
+          let basis;
+          if (fixed) {
+            basis = anchored ? old.basis : 'new';
+            if (anchored && old.markupAmounts.some((v, i) => v !== computed.markupAmounts[i])) {
+              basis = 'live';
+              conflicts.push(key(product.id, specName));
             }
           }
           const [p0, p1, p2, p3] = computed._internalPrices;
@@ -1325,6 +1463,7 @@ async function main() {
             rawSpec: row.spec || '默认规格',
             skipped: false,
             band: computed.band,
+            basis,
             isLargeOrder: computed.isLargeOrder,
             markupAmounts: computed.markupAmounts,
             markupPercents: computed.markupPercents,
@@ -1348,9 +1487,13 @@ async function main() {
       }
     }
 
-    if(conflicts.length){
-      if(!opts.reprice)throw new Error('旧预置不满足实时安全底线或尾数，请核对这些规格，明确同意后才可使用 --reprice-conflicts：'+conflicts.join('、'));
-      profile.warnings.push('已重新计算冲突规格：'+conflicts.join('、'));
+    if (conflicts.length) {
+      if (!opts.reprice)
+        throw new Error(
+          '参考站价差、实时安全底线或尾数已变化，请核对这些规格，明确同意后才可使用 --reprice-conflicts：' +
+            conflicts.join('、')
+        );
+      profile.warnings.push('已重新计算冲突规格：' + conflicts.join('、'));
       console.warn(profile.warnings.at(-1));
     }
     if (
@@ -1367,8 +1510,8 @@ async function main() {
       meta: {
         generatedAt: new Date().toISOString(),
         source: sourceLabel,
-        offlinePreset:opts.presetOnly,
-        repriced:conflicts,
+        offlinePreset: opts.presetOnly,
+        repriced: conflicts,
         marginProfile: profile.key,
         marginProfileLabel: profile.label,
         marginProfileTagline: profile.tagline,
@@ -1386,34 +1529,58 @@ async function main() {
       products: pricedProducts
     };
 
+    if (fixed) {
+      const all = plan.products.flatMap((p) => p.specs).filter((s) => !s.skipped);
+      plan.meta.referenceDate = preset.referenceDate;
+      plan.meta.basisCounts = Object.fromEntries(
+        Object.keys(basisNames).map((k) => [k, all.filter((s) => s.basis === k).length])
+      );
+      plan.meta.equalFirstTiers = all.filter((s) => s.markupAmounts[0] === s.markupAmounts[1]).length;
+      if (all.some((s) => !Object.hasOwn(basisNames, s.basis))) throw new Error('参考预置来源不明');
+    }
     validatePlan(plan);
     const outDir = path.resolve(process.cwd(), opts.outDir);
     fs.mkdirSync(outDir, { recursive: true });
 
     const files = {
       json: path.join(outDir, 'pricing-plan.json'),
-      md: path.join(outDir, 'pricing-table.md'),
+      md: path.join(outDir, 'pricing-table.md')
     };
 
     fs.writeFileSync(files.json, JSON.stringify(plan, null, 2) + '\n', 'utf8');
     fs.writeFileSync(files.md, buildPricingMarkdown(plan), 'utf8');
 
-    fs.writeFileSync(invalid,plan.meta.generatedAt);
+    fs.writeFileSync(invalid, plan.meta.generatedAt);
     console.log('✅ 全站双口径加价幅度推荐方案已生成并通过所选模式校验（不展示拿货价）：');
     console.log(`   - 利润档位：${profile.label}`);
     console.log(`   - 默认写入方式：${opts.markupMode}（${MARKUP_MODE_LABELS[opts.markupMode]}）`);
-    console.log(`   - 方式一｜全局兜底加价（${opts.markupMode === 'percent' ? '加百分比' : '默认加金额 +¥'}）：${profile.globalDefaultMarkup.map(formatGlobalMarkupItem).join(' / ')}`);
+    console.log(
+      `   - 方式一｜全局兜底加价（${opts.markupMode === 'percent' ? '加百分比' : '默认加金额 +¥'}）：${profile.globalDefaultMarkup.map(formatGlobalMarkupItem).join(' / ')}`
+    );
     console.log(`   - 方式二｜价格带参考：${profile.recommendedMarkupDesc}`);
+    if (plan.meta.basisCounts)
+      console.log(
+        '   - 人民的 AI 参考：' +
+          Object.entries(plan.meta.basisCounts)
+            .map(([k, n]) => basisNames[k] + ' ' + n)
+            .join('｜') +
+          '｜游客与普通同价 ' +
+          plan.meta.equalFirstTiers
+      );
     if (profile.warnings.length > 0) {
-      console.log(`   - 防亏/修正提示：已触发 ${profile.warnings.length} 条自动保护（详见上方警告与输出报告）`);
+      console.log(`   - 核对提示：${profile.warnings.join('；')}`);
     }
     console.log(`   - 数据来源：${sourceLabel}`);
-    console.log(`   - 在售去重商品：${stats.totalProducts} 个（已排除测试类：${stats.excludedTestCategories} 个）`);
+    console.log(
+      `   - 在售去重商品：${stats.totalProducts} 个（已排除测试类：${stats.excludedTestCategories} 个）`
+    );
     console.log(
       `   - 规格统计：总计 ${stats.totalSpecs}｜已精配 ${stats.pricedSpecs}｜跳过 ¥9999 占位 ${stats.skippedPlaceholderSpecs}`
     );
     console.log(
-      opts.presetOnly ? "离线预置，仅校验四档格式与顺序" : `   - 质量核验：价格倒挂 ${stats.inversionCount}｜百分比倒挂 ${stats.percentInversionCount}｜大额 5/0 尾数违例 ${stats.largeOrderRoundingViolations}｜低于保本底线 ${stats.belowFloorCount}/${stats.percentBelowFloorCount}`
+      opts.presetOnly
+        ? '离线预置，仅校验四档格式与顺序'
+        : `   - 质量核验：价格倒挂 ${stats.inversionCount}｜百分比倒挂 ${stats.percentInversionCount}｜大额 5/0 尾数违例 ${stats.largeOrderRoundingViolations}｜低于保本底线 ${stats.belowFloorCount}/${stats.percentBelowFloorCount}`
     );
     printDualPreviewToConsole(plan);
     console.log(`\n📁 输出文件：`);

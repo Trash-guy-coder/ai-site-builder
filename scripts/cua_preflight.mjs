@@ -110,7 +110,7 @@ export async function connect({ socket } = {}) {
     const init = await rpc('initialize', {
       protocolVersion: '2025-06-18',
       capabilities: {},
-      clientInfo: { name: 'ai-site-builder', version: '2.0.0' }
+      clientInfo: { name: 'ai-site-builder', version: '2.1.0' }
     });
     write('notifications/initialized', {});
     const tools = (await rpc('tools/list', {})).tools.map((t) => t.name);

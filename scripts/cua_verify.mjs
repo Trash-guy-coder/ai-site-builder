@@ -3,6 +3,9 @@ import { pricing, validatePlan } from './cua_pricing.mjs';
 
 export function writable(plan, now = Date.now()) {
   validatePlan(plan);
+  if (plan.meta.marginProfile === 'balanced' && plan.meta.markupMode === 'amount') {
+    check(plan.meta.referenceDate && plan.meta.basisCounts, '请使用 V2.1 重新生成人民的 AI 参考计划');
+  }
   const age = now - Date.parse(plan.meta.generatedAt);
   check(
     plan.meta.offlinePreset === false &&

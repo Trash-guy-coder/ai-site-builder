@@ -1,4 +1,4 @@
-# ai-site-builder · v2.0.0
+# ai-site-builder · v2.1.0
 
 > **用 Codex / Antigravity / DeepSeek Harness / WorkBuddy，小白式一键部署属于自己的 AI 会员代理分站！**
 > Cua 直接操作浏览器控件。你负责登录、验证和付款，AI 按计划填写、保存、重新打开核对。
@@ -30,7 +30,7 @@
 
 ## 二、Cua 原生自动化
 
-[下载 V2 技能包](https://github.com/Trash-guy-coder/ai-site-builder/releases/download/v2.0.0/ai-site-builder.zip) · [执行指南](references/cua-v2.md) · [测试说明](tests/README.md)
+[下载 V2 技能包](https://github.com/Trash-guy-coder/ai-site-builder/releases/download/v2.1.0/ai-site-builder.zip) · [执行指南](references/cua-v2.md) · [测试说明](tests/README.md)
 
 一条命令复用同一个 Cua Driver 会话，支持店铺装修、三档会员、支付方式、批量改价和域名配置。网页端无需执行控制台代码。默认预览，可分阶段写入与复核。
 
@@ -39,7 +39,7 @@
 | 首次配置 | 在授权窗口或专用浏览器中操作，登录、验证码和付款由本人接手 |
 | 已有店铺 | 按分类查找商品，核对 ID 和每个规格的四档金额，只写差异 |
 | 页面异常 | 保存超时、控件缺失、规格不全立即停止，修复后重跑，自动跳过一致项 |
-| 价格变化 | 标准档按商品和规格复用固定加价，冲突列出后等待决定，新品实时计算 |
+| 价格变化 | 标准档按人民的 AI 当前四档价差生成固定加价，已有金额变化时列出冲突，新品实时估算 |
 | 网站验收 | 将前台每个规格的四档价格与上游及本次计划核对，数据缺失不报全绿 |
 
 需要 Node.js 18.3+ 和支持对应浏览器的 Cua Driver。已在 Windows 独立 Edge 的本地模拟后台测试，真实店铺、注册商及不同浏览器的控件可能有差异。不能精确绑定时由 AI 用桌面工具逐项核对。
@@ -99,7 +99,11 @@ node scripts/generate_pricing.mjs --preset-only
 node scripts/cua.mjs --help
 ```
 
-离线生成仅供预览。正式写入前按[执行指南](references/cua-v2.md)生成实时计划，并核对冲突。标准档的游客、普通会员、高级会员和 AI 合伙人分别默认加 10 / 10 / 7 / 5 元。请从旧版切换到新的完整文件夹，不再运行旧的 console_*.js 文件。
+离线生成仅供预览。正式写入前按[执行指南](references/cua-v2.md)生成实时计划，并核对冲突。全局兜底按游客、普通会员、高级会员和 AI 合伙人分别加 10 / 10 / 7 / 5 元。
+
+**标准档逐规格参考人民的 AI。** 2026-12-28 的 73 个有效规格中，68 个游客与普通会员同价，5 个有差价。推荐金额来自公开报价推算，会按最低加价和大额尾数调整。[定价规则](references/pricing-rules.md)说明了计算方法和估算范围。
+
+请从旧版切换到新的完整文件夹，不再运行旧的 console_*.js 文件。
 
 ## 五、目录结构
 
@@ -115,7 +119,7 @@ ai-site-builder/
 │       └── case-dashboard.png         # 案例 2：代理分站后台界面
 ├── templates/
 │   ├── site-copy.json                 # 店铺文案、富文本公告与 3 档会员标准模板
-│   └── pricing-preset.json            # 1:1 预置固定金额加价模板（全局 +¥10/+¥10/+¥7/+¥5 + 全站 33 品，不含拿货价）
+│   └── pricing-preset.json            # 人民的 AI 固定加价参考（50 个商品，73 个可购规格）
 ├── references/
 │   ├── backend-dom-playbook.md        # 分站后台 DOM 控件与避坑实操手册
 │   ├── spaceship-free-setup.md        # Spaceship 中文站零付费买域、合规填址与 4 项免费防护

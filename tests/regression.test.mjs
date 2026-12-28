@@ -16,9 +16,9 @@ const planPath = join(tmp, 'pricing-plan.json');
 const p = make('--preset-only');
 assert.equal(p.status, 0, p.stderr);
 const plan = json(planPath);
-test('all four fixed markups match the original preset', () => {
+test('all four fixed markups match the reference preset', () => {
   const template = json('templates/pricing-preset.json');
-  assert.equal(plan.stats.pricedSpecs, 66);
+  assert.equal(plan.stats.pricedSpecs, 73);
   for (const [i, p] of template.products.entries())
     for (const [j, s] of p.specs.entries()) {
       if (!s.skipped) assert.deepEqual(plan.products[i].specs[j].applyValues.map(Number), s.markupAmounts);
@@ -42,7 +42,7 @@ test('conflicting known SKU stops by default, newly listed SKU uses live algorit
   const f = join(tmp, 'catalog.json');
   const input = [
     {
-      id: 488,
+      id: plan.products[0].id,
       name: 'known',
       categoryName: 'A',
       specsRaw: [
@@ -57,7 +57,7 @@ test('conflicting known SKU stops by default, newly listed SKU uses live algorit
     }
   ];
   writeFileSync(f, JSON.stringify({ products: input }));
-  assert.match(make('--from-file', f).stderr, /488/);
+  assert.match(make('--from-file', f).stderr, /513/);
   assert.equal(make('--from-file', f, '--reprice-conflicts').status, 0);
   assert.equal(json(planPath).meta.repriced.length, 1);
   assert.equal(json(planPath).stats.pricedSpecs, 2);
@@ -220,3 +220,85 @@ for (const fault of ['missing', 'timeout', 'discard', 'extra', 'already', 'chang
     } else assert.equal(saves, 1);
   });
 }
+
+test('balanced snapshot distinguishes inferred, adjusted and estimated tiers', () => {
+  assert.deepEqual(plan.meta.basisCounts, { matched: 13, adjusted: 46, ladder: 14, live: 0, new: 0 });
+  assert.equal(plan.meta.equalFirstTiers, 68);
+  assert.equal(plan.stats.skippedPlaceholderSpecs, 5);
+  assert.equal(plan.products.length, 50);
+  assert.deepEqual(plan.products.find((p) => p.id === 513).specs[0].markupAmounts, [9, 9, 6.5, 5]);
+  assert.ok(
+    plan.products
+      .find((p) => p.id === 127)
+      .specs.some((s) => JSON.stringify(s.markupAmounts) === '[70,70,60,50]')
+  );
+  assert.doesNotMatch(JSON.stringify(plan), /_internalBase|_internalPrices|upstreamPrices|specsRaw/);
+});
+function generateFromTiers(...tiers) {
+  const f = join(tmp, 'reference.json');
+  const specsRaw = tiers.map((values, i) => ({
+    spec: 'variant-' + i,
+    cells: values.map((price) => ({ price }))
+  }));
+  writeFileSync(
+    f,
+    JSON.stringify({ products: [{ id: 90001, name: 'new', categoryName: 'test', specsRaw }] })
+  );
+  return make('--from-file', f);
+}
+test('new variants retain ties and exceptions with safe partner markups and large order rounding', () => {
+  const r = generateFromTiers(
+    [12, 12, 9, 8],
+    [109, 107, 105, 100],
+    [233, 233, 216, 202],
+    [202, 202, 202, 202],
+    [211, 210, 209, 208],
+    [9999, 9999, 9999, 9999]
+  );
+  assert.equal(r.status, 0, r.stderr);
+  const result = json(planPath);
+  assert.equal(result.meta.basisCounts.new, 5);
+  const specs = result.products[0].specs;
+  assert.deepEqual(
+    specs.filter((s) => !s.skipped).map((s) => s.markupAmounts),
+    [
+      [5, 5, 2, 1],
+      [14, 12, 10, 5],
+      [43, 43, 28, 13],
+      [13, 13, 13, 13],
+      [27, 22, 17, 12]
+    ]
+  );
+  assert.ok(specs[5].skipped && specs[5].reason);
+});
+test('bad reference tiers cannot become executable prices', () => {
+  for (const tiers of [
+    [50, 51, 45, 44],
+    [50, 45, 44],
+    [50, 45, 44, 0],
+    [9999, 100, 90, 80]
+  ]) {
+    assert.notEqual(generateFromTiers(tiers).status, 0);
+  }
+});
+
+test('changed discount with unchanged partner tier requires explicit repricing', () => {
+  const item = plan.products.find((p) => p.id === 513);
+  const f = join(tmp, 'discount-change.json');
+  const specsRaw = [{ spec: item.specs[0].specName, cells: [44, 43, 41.5, 40].map((price) => ({ price })) }];
+  writeFileSync(
+    f,
+    JSON.stringify({ products: [{ id: item.id, name: 'known', categoryName: 'A', specsRaw }] })
+  );
+  assert.match(make('--from-file', f).stderr, /--reprice-conflicts/);
+  assert.equal(make('--from-file', f, '--reprice-conflicts').status, 0);
+  const changed = json(planPath);
+  assert.equal(changed.meta.basisCounts.live, 1);
+  assert.deepEqual(changed.products[0].specs[0].markupAmounts, [9, 8, 6.5, 5]);
+});
+test('fractional cents are rejected and 5 percent minimum rounds up to a cent', () => {
+  assert.notEqual(generateFromTiers([15.009, 15, 14, 13]).status, 0);
+  const result = generateFromTiers([15.01, 15, 14, 13.01]);
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(json(planPath).products[0].specs[0].markupAmounts, [2.66, 2.65, 1.65, 0.66]);
+});

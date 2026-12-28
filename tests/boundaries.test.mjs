@@ -21,6 +21,10 @@ test('reject offline, expired, foreign or future pricing files', () => {
   assert.throws(() => writable(plan, now + 86400000));
   assert.throws(() => writable(plan, now - 1));
   writable(plan, now + 1);
+  const legacy = structuredClone(plan);
+  delete legacy.meta.referenceDate;
+  delete legacy.meta.basisCounts;
+  assert.throws(() => writable(legacy, now + 1), /V2.1/);
 });
 test('refuse external navigation, incomplete snapshots and verification barriers', async () => {
   let calls = 0;
