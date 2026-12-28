@@ -31,10 +31,50 @@ export function validateFour(values, mode) {
   );
   if (mode === 'percent') check(nums[3] >= 5, '百分比低于底线');
 }
+// Null is an intentional inheritance marker, never a missing price.
+export function effectiveRules(rules, defaults) {
+  check(Array.isArray(rules) && rules.length === 4, '后台规则需四个档位');
+  return Array.from({ length: 4 }, (_, i) => {
+    const v = rules[i];
+    if (i > 0 && v === null) return defaults[i];
+    check(
+      typeof v === 'string' &&
+        /^\d+(?:\.\d{1,2})?%?$/.test(v) &&
+        parseFloat(v) > 0 &&
+        parseFloat(v) < 9999 &&
+        (!v.endsWith('%') || parseFloat(v) >= 5),
+      '后台加价格式异常'
+    );
+    return v;
+  });
+}
+
+function validateMixed(s, defaults) {
+  const expected = effectiveRules(s.rules, defaults);
+  check(
+    Array.isArray(s.applyValues) &&
+      s.applyValues.length === 4 &&
+      expected.every((v, i) => v === s.applyValues[i]),
+    '继承或加价与计划不一致'
+  );
+  const byUnit = [true, false];
+  for (const pct of byUnit) {
+    const values = expected.filter((v) => v.endsWith('%') === pct).map(parseFloat);
+    check(
+      values.every((v, i) => !i || values[i - 1] >= v),
+      '同单位加价倒挂'
+    );
+  }
+}
 export function validatePlan(plan) {
   const mode = plan.meta.markupMode;
-  check(['amount', 'percent'].includes(mode), '无效加价方式');
-  validateFour(plan.meta.globalDefaultMarkup, mode);
+  check(['amount', 'percent', 'mixed'].includes(mode), '无效加价方式');
+  validateFour(plan.meta.globalDefaultMarkup, mode === 'mixed' ? 'percent' : mode);
+  if (mode === 'mixed')
+    check(
+      plan.meta.marginProfile === 'balanced' && plan.meta.globalDefaultMarkup.join('/') === '10%/10%/7%/5%',
+      '全局规则与标准档不一致'
+    );
   check(
     plan.tierNames.length === 3 &&
       new Set(plan.tierNames).size === 3 &&
@@ -58,6 +98,11 @@ export function validatePlan(plan) {
       );
       specs.add(k);
       if (s.skipped) continue;
+      if (mode === 'mixed') {
+        validateMixed(s, plan.meta.globalDefaultMarkup);
+        count++;
+        continue;
+      }
       validateFour(s.applyValues, mode);
       validateFour(s.markupAmounts, 'amount');
       validateFour(
@@ -127,7 +172,7 @@ async function openProduct(page, p) {
     '规格定价 ' + p.id
   );
 }
-function specFields(s, p, tiers) {
+function specFields(s, p, tiers, mixed) {
   const fields = [],
     allowed = new Set();
   for (const spec of p.specs) {
@@ -141,8 +186,8 @@ function specFields(s, p, tiers) {
             inputs(s).filter((r) => r.name === label),
             label
           ),
-          spec.applyValues[i],
-          numeric
+          mixed && spec.rules[i] === null ? '' : spec.applyValues[i],
+          mixed && spec.rules[i] === null ? (v) => v == null || v === '' : numeric
         ]);
     }
   }
@@ -153,6 +198,18 @@ function specFields(s, p, tiers) {
   return fields;
 }
 const globalLabel = '例如 10% 或 2';
+// Some global price dialogs expose the icon font before the accessible name.
+function normalizeDialog(s) {
+  if (!inputs(s).some((r) => r.name === globalLabel)) return s;
+  return {
+    ...s,
+    refs: s.refs.map((r) => {
+      if (!['link', 'button'].includes(r.role)) return r;
+      const name = r.name?.replace(/^[\uf0c7\s]+(?=保存$)|^[\uf00d\s]+(?=取消$)/u, '');
+      return name === r.name ? r : { ...r, name };
+    })
+  };
+}
 function globalFields(s, values) {
   const refs = inputs(s).filter((r) => r.name === globalLabel);
   check(refs.length === 4 && refs.every((r) => r.visibility === 'in_viewport'), '全局四档需同屏可见');
@@ -168,6 +225,7 @@ function globalFields(s, values) {
   });
 }
 async function close(page, s, save) {
+  s = normalizeDialog(s);
   const name = save ? '保存' : ['取消', '关闭', 'Close'].find((n) => has(s, n));
   check(name, '请关闭弹窗后重试');
   await page.click(button(s, name));
@@ -235,11 +293,15 @@ export async function pricing(page, plan, mode, record = () => {}) {
   const start = () => page.go(productsPath, (s) => has(s, '默认加价设置'));
   await start();
   const openGlobal = async () => {
-    const visible = (t) => has(t, '保存') && inputs(t).filter((r) => r.name === globalLabel).length === 4;
+    const visible = (t) =>
+      has(normalizeDialog(t), '保存') && inputs(t).filter((r) => r.name === globalLabel).length === 4;
     for (let attempt = 0; attempt < 2; attempt++) {
       const state = await page.read();
       if (attempt && visible(state)) return state;
-      check(!has(state, '保存') && !inputs(state).some((r) => r.name === globalLabel), '已有弹窗，停止操作');
+      check(
+        !has(normalizeDialog(state), '保存') && !inputs(state).some((r) => r.name === globalLabel),
+        '已有弹窗，停止操作'
+      );
       await page.click(button(state, '默认加价设置'));
       try {
         return await page.wait(visible, '全局加价', attempt ? 7000 : 2500);
@@ -269,7 +331,7 @@ export async function pricing(page, plan, mode, record = () => {}) {
         const result = await dialog(
           page,
           () => openProduct(page, p),
-          (s) => specFields(s, p, plan.tierNames),
+          (s) => specFields(s, p, plan.tierNames, plan.meta.markupMode === 'mixed'),
           mode
         );
         record(p.id, result);

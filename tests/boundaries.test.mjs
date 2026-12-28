@@ -11,7 +11,14 @@ import { mkdtempSync } from 'node:fs';
 
 test('reject offline, expired, foreign or future pricing files', () => {
   const tmp = mkdtempSync(join(tmpdir(), 'asb-guard-'));
-  execFileSync(process.execPath, ['scripts/generate_pricing.mjs', '--preset-only', '--out-dir', tmp]);
+  execFileSync(process.execPath, [
+    'scripts/generate_pricing.mjs',
+    '--preset-only',
+    '--markup-mode',
+    'amount',
+    '--out-dir',
+    tmp
+  ]);
   const plan = JSON.parse(readFileSync(join(tmp, 'pricing-plan.json')));
   assert.throws(() => writable(plan));
   plan.meta.offlinePreset = false;
@@ -24,7 +31,9 @@ test('reject offline, expired, foreign or future pricing files', () => {
   const legacy = structuredClone(plan);
   delete legacy.meta.referenceDate;
   delete legacy.meta.basisCounts;
-  assert.throws(() => writable(legacy, now + 1), /V2.1/);
+  assert.throws(() => writable(legacy, now + 1), /重新生成/);
+  delete plan.meta.planVersion;
+  assert.throws(() => writable(plan, now + 1), /重新生成/);
 });
 test('refuse external navigation, incomplete snapshots and verification barriers', async () => {
   let calls = 0;
@@ -115,4 +124,19 @@ test('registrar conflicting CNAME does not open an edit form', async () => {
     wait: () => ({ outline: '- row\n  - cell "www"\n  - cell "unrelated.example.org"' })
   };
   await assert.rejects(dns(page, cfg, 'apply', 'cname', 'node.example.org'), /冲突/);
+});
+
+test('mixed writer requires fresh checked rules and zero unresolved conflicts', () => {
+  const tmp = mkdtempSync(join(tmpdir(), 'asb-mixed-'));
+  execFileSync(process.execPath, ['scripts/generate_pricing.mjs', '--preset-only', '--out-dir', tmp]);
+  const data = JSON.parse(readFileSync(join(tmp, 'pricing-plan.json')));
+  const now = Date.parse(data.meta.generatedAt) + 1;
+  assert.throws(() => writable(data, now));
+  Object.assign(data.meta, { offlinePreset: false, source: 'https://www.renmindeai.com' });
+  assert.throws(() => writable(data, now));
+  data.meta.verifiedRules = true;
+  data.meta.conflicts = [{ key: '21::default' }];
+  assert.throws(() => writable(data, now));
+  data.meta.conflicts = [];
+  writable(data, now);
 });

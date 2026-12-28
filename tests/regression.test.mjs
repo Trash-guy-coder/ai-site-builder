@@ -10,7 +10,8 @@ import { Page, bind } from '../scripts/cua_preflight.mjs';
 const tmp = mkdtempSync(join(tmpdir(), 'asb-test-'));
 const run = (args, fault = '') =>
   spawnSync(process.execPath, args, { encoding: 'utf8', env: { ...process.env, ASB_FAULT: fault } });
-const make = (...args) => run(['scripts/generate_pricing.mjs', '--out-dir', tmp, ...args]);
+const generate = (...args) => run(['scripts/generate_pricing.mjs', '--out-dir', tmp, ...args]);
+const make = (...args) => generate('--markup-mode', 'amount', ...args);
 const json = (path) => JSON.parse(readFileSync(path, 'utf8'));
 const planPath = join(tmp, 'pricing-plan.json');
 const p = make('--preset-only');
@@ -162,7 +163,8 @@ for (const fault of ['missing', 'timeout', 'discard', 'extra', 'already', 'chang
       const refs = ['默认加价设置', 'group', '规格定价'].map(btn);
       let outline = 'ID 21';
       if (modal) {
-        refs.push(btn('保存'), btn('取消'));
+        if (modal === 'global') refs.push(btn('\uf0c7 \uf0c7\uf0c7 保存'), btn('\uf00d \uf00d\uf00d 取消'));
+        else refs.push(btn('保存'), btn('取消'));
         if (modal === 'global') {
           for (const n of simple.meta.globalDefaultMarkup) {
             refs.push(box('例如 10% 或 2', n));
@@ -301,4 +303,155 @@ test('fractional cents are rejected and 5 percent minimum rounds up to a cent', 
   const result = generateFromTiers([15.01, 15, 14, 13.01]);
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(json(planPath).products[0].specs[0].markupAmounts, [2.66, 2.65, 1.65, 0.66]);
+});
+
+// Default mode retains the distinction between explicit values and inherited tiers.
+const mixedRun = generate('--preset-only');
+assert.equal(mixedRun.status, 0, mixedRun.stderr);
+const mixed = json(planPath);
+const pick = (p, id) => p.products.find((item) => item.id === id).specs[0];
+test('default snapshot uses verified inputs for all 73 available variants', () => {
+  assert.equal(mixed.meta.markupMode, 'mixed');
+  assert.deepEqual(mixed.meta.globalDefaultMarkup, ['10%', '10%', '7%', '5%']);
+  assert.deepEqual(json('templates/site-copy.json').defaults.defaultMarkup, mixed.meta.globalDefaultMarkup);
+  assert.deepEqual(
+    [mixed.stats.fixed, mixed.stats.hybrid, mixed.stats.defaults, mixed.stats.skippedPlaceholderSpecs],
+    [39, 7, 27, 5]
+  );
+  const template = json('templates/pricing-preset.json');
+  for (const p of template.products)
+    for (const [i, s] of p.specs.entries()) {
+      const out = mixed.products.find((item) => item.id === p.id).specs[i];
+      assert.equal(out.specName, s.specName);
+      if (s.skipped) assert.equal(out.applyValues, undefined);
+      else assert.deepEqual(out.rules, s.rules);
+    }
+  assert.deepEqual(pick(mixed, 515).rules, ['13.90', '13.90', '3.00', '1.80']);
+  assert.deepEqual(pick(mixed, 546).rules, ['0.90', null, null, null]);
+  assert.deepEqual(pick(mixed, 546).applyValues, ['0.90', '10%', '7%', '5%']);
+  for (const id of [1069, 1071, 1072, 1073, 1076, 1077, 1078, 1079, 1080, 1081, 1082, 1083]) {
+    assert.deepEqual(pick(mixed, id).rules, ['10%', null, null, null]);
+    assert.deepEqual(pick(mixed, id).applyValues, mixed.meta.globalDefaultMarkup);
+  }
+  assert.doesNotMatch(JSON.stringify(mixed), /internalBase|internalPrices|upstreamPrices|specsRaw/);
+});
+test('mixed plan rejects missing rules, missing guest, altered units and unresolved values', () => {
+  for (const change of [
+    (p) => delete pick(p, 546).rules[1],
+    (p) => (pick(p, 546).rules[0] = null),
+    (p) => (pick(p, 546).applyValues[1] = '10'),
+    (p) => (p.meta.globalDefaultMarkup[1] = '10'),
+    (p) => (pick(p, 515).rules[3] = 'wrong'),
+    (p) => pick(p, 515).rules.pop()
+  ]) {
+    const copy = structuredClone(mixed);
+    change(copy);
+    assert.throws(() => validatePlan(copy));
+  }
+});
+function mixedFixture(rows, ...args) {
+  const file = join(tmp, 'mixed-input.json');
+  writeFileSync(
+    file,
+    JSON.stringify({
+      products: rows.map(([id, value]) => ({
+        id,
+        name: 'sample',
+        categoryName: 'smoke',
+        specsRaw: [{ spec: '默认规格', cells: Array.from({ length: 4 }, () => ({ price: value })) }]
+      }))
+    })
+  );
+  return generate('--from-file', file, ...args);
+}
+test('mixed mode retains original rules, blocks conflicts, and limits repair to affected fields', () => {
+  const rows = [
+    [515, 50],
+    [546, 10],
+    [1071, 33.37],
+    [90001, 8]
+  ];
+  const blocked = mixedFixture(rows);
+  assert.notEqual(blocked.status, 0);
+  assert.match(blocked.stderr, /--reprice-conflicts/);
+  const before = json(planPath);
+  assert.equal(before.meta.conflicts.length, 2);
+  assert.equal(before.meta.verifiedRules, false);
+  assert.notEqual(readFileSync(join(tmp, 'pricing-plan.status'), 'utf8'), before.meta.generatedAt);
+  assert.deepEqual(pick(before, 546).rules, pick(mixed, 546).rules);
+  const ok = mixedFixture(rows, '--reprice-conflicts');
+  assert.equal(ok.status, 0, ok.stderr);
+  const after = json(planPath);
+  assert.equal(after.meta.repriced.length, 2);
+  assert.deepEqual(pick(after, 546).rules, ['1.00', null, null, null]);
+  assert.deepEqual(pick(after, 515).rules, ['13.90', '13.90', '3.00', '2.50']);
+  assert.deepEqual(pick(after, 515).originalRules, pick(mixed, 515).rules);
+  assert.deepEqual(pick(before, 1071), pick(after, 1071));
+  assert.deepEqual(pick(after, 90001).applyValues, mixed.meta.globalDefaultMarkup);
+  assert.equal(after.stats.newSpecs, 1);
+});
+test('mixed mode handles cent rounding and preserves same-tier equality', () => {
+  const ok = mixedFixture([
+    [546, 9],
+    [1069, 1],
+    [515, 10]
+  ]);
+  assert.equal(ok.status, 0, ok.stderr);
+  assert.equal(json(planPath).meta.conflicts.length, 0);
+  assert.notEqual(mixedFixture([[546, 9.05]]).status, 0);
+  assert.notEqual(mixedFixture([[546, 9.009]]).status, 0);
+});
+test('explicit profile options keep their own pricing modes', () => {
+  for (const [args, mode] of [
+    [['--margin-profile', 'low'], 'amount'],
+    [['--margin-profile', 'high'], 'amount'],
+    [['--retail-margin', '15'], 'amount'],
+    [['--markup-mode', 'percent'], 'percent']
+  ]) {
+    const result = mixedFixture([[515, 10]], ...args);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(json(planPath).meta.markupMode, mode);
+  }
+  assert.notEqual(mixedFixture([[515, 10]], '--margin-profile', 'low', '--markup-mode', 'mixed').status, 0);
+});
+
+test('audit checks actual mixed tiers without imposing the optional rounding policy', () => {
+  const file = join(tmp, 'mixed-audit.json');
+  const input = structuredClone(simple);
+  Object.assign(input.meta, {
+    marginProfile: 'balanced',
+    markupMode: 'mixed',
+    globalDefaultMarkup: ['10%', '10%', '7%', '5%'],
+    verifiedRules: true,
+    conflicts: []
+  });
+  const spec = input.products[0].specs[0];
+  spec.rules = ['21.00', null, null, null];
+  spec.applyValues = ['21.00', '10%', '7%', '5%'];
+  const audit = () => {
+    writeFileSync(file, JSON.stringify(input));
+    const result = run(
+      [
+        '-r',
+        './tests/fake-fetch.cjs',
+        'scripts/audit_site.mjs',
+        '--json',
+        'https://www.demo.invalid',
+        '--shop-name',
+        'demo',
+        '--upstream',
+        'https://www.source.invalid',
+        '--plan',
+        file
+      ],
+      'mixed'
+    );
+    return JSON.parse(result.stdout).overall;
+  };
+  assert.equal(audit(), 'PASS');
+  spec.rules[0] = spec.applyValues[0] = '21.01';
+  assert.equal(audit(), 'FAIL');
+  spec.rules[0] = spec.applyValues[0] = '21.00';
+  input.meta.conflicts = [{ key: '21::default' }];
+  assert.equal(audit(), 'FAIL');
 });

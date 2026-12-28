@@ -7,7 +7,7 @@
  * 输出严禁展示拿货价/成本价的 pricing-plan.json、pricing-table.md 与 Cua 定价计划。
  */
 
-import { validateFour, validatePlan, key } from './cua_pricing.mjs';
+import { effectiveRules, validateFour, validatePlan, key } from './cua_pricing.mjs';
 import { categoryItems, matrix, prices } from './catalog.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -25,7 +25,7 @@ const AGGREGATE_CATEGORY_NAMES = new Set(['今日推荐', '最近新上产品', 
 const MIN_SAFE_MARGIN_PCT = 5; // 覆盖支付宝 4% 通道费并保留正毛利底线
 
 const MARKUP_MODE_LABELS = {
-  amount: '加金额模式（+¥ 固定元，精准锁定大额 5/0 尾数）',
+  amount: '固定金额模式（+¥）',
   percent: '加百分比模式（+% 比例浮动，自动随源头行情同步）'
 };
 
@@ -39,7 +39,7 @@ const PROFILE_PRESETS = {
     globalDefaultPct: [10, 10, 7, 5],
     globalDefaultAmount: [10, 10, 7, 5],
     recommendedMarkupDesc:
-      '固定金额默认 10 / 10 / 7 / 5 元。标准档按人民的 AI 四档价差逐规格生成，保留同价和例外，按安全底线和大额尾数调整。',
+      '显式选择固定金额模式时全局加 10 / 10 / 7 / 5 元，逐规格按四档价差生成，保留同价和例外，按安全底线和大额尾数调整。',
     bandRecommendations: [
       {
         band: '低价小单（试用/短卡）',
@@ -190,12 +190,12 @@ AI 会员分站双口径加价幅度推荐与批量改价工具（零依赖 Node
 
 选项:
   --upstream <URL>                   上游公开接口基址（默认：https://www.renmindeai.com）
-  --reprice-conflicts                仅在明确同意后更新价差、底线或尾数变化的规格
-  --preset-only                      极速离线模式：直接加载 人民的 AI 参考预置加价模板 templates/pricing-preset.json（免网络请求）
+  --reprice-conflicts                仅在明确同意后调整冲突规格，默认混合模式只提高不足档位
+  --preset-only                      按预置生成离线预览，禁止自动写入
   --from-file <路径>                 从本地 JSON 快照离线生成（可选，默认实时拉取）
   --out-dir <目录>                   输出目录（默认：./ai-site-output）
   --margin-profile <档位>            利润档位：balanced（推荐默认）| low | high | custom
-  --markup-mode <口径>               Cua默认写入方式：amount（默认，填固定元 +¥）| percent（填百分比 +%）
+  --markup-mode <口径>               mixed（标准档默认）| amount（固定元）| percent（百分比）
   --retail-margin <数字>             custom 快捷模式：期望游客整体加价百分比，如 15（自动推算4档阶梯）
   --custom-margins <g,t1,t2,t3>      custom 精确四档模式：如 20,16,10,6（自动防亏钳位与防倒挂校验）
   --tier1-name <名称>                第1档等级名称（默认：普通会员）
@@ -203,15 +203,9 @@ AI 会员分站双口径加价幅度推荐与批量改价工具（零依赖 Node
   --tier3-name <名称>                第3档等级名称（默认：AI合伙人）
   --help, -h                         显示帮助信息
 
-4 种利润档位说明（默认按加金额 +¥ 推荐与写入，游客 ≥ 普通 ≥ 高级 ≥ 合伙人；全档位强制覆盖 4% 支付宝通道费 >= +5%、0 倒挂、大额 5/0 尾数保护）：
-  1. balanced（推荐默认）  全局兜底 +¥10 / +¥10 / +¥7 / +¥5   兼顾成交率与毛利
-  2. low（薄利走量抢单）   全局兜底  +¥8 /  +¥8 / +¥6 / +¥5   低价拉新冲首单
-  3. high（高毛利稳赚）    全局兜底 +¥18 / +¥15 / +¥10 / +¥6  私域高信任客户多赚
-  4. custom（自定义利润）  通过 --retail-margin 15 或 --custom-margins 20,16,10,6 自定义
-
-双口径加价写入说明（预览表与 JSON 始终同时给出 +¥ 与 +% 两种推荐）：
-  - amount（默认）：向后台写入固定元加价（如 15.00），精准锁定大额 5/0 尾数、避免大额按百分比虚高
-  - percent      ：向后台写入百分比加价（如 8.5%），源头调价时售价自动按比例浮动、更省心
+标准档默认根据商品 ID 和规格名匹配后台设置。全局 10% / 10% / 7% / 5%，新品跟随默认。
+纯数字为固定元，会员档留空表示继承。发现倒挂或低于 5% 时仅供预览，确认后可重算。
+显式选择 amount 或 percent 使用独立算法。low、high、custom 默认使用固定元。
 
 示例:
   node scripts/generate_pricing.mjs --margin-profile balanced --out-dir ./ai-site-output
@@ -232,7 +226,7 @@ function parseArgs(argv) {
     outDir: './ai-site-output',
     marginProfile: 'balanced',
     marginProfileExplicit: false,
-    markupMode: 'amount',
+    markupMode: null,
     retailMargin: null,
     customMargins: '',
     tier1Name: '普通会员',
@@ -299,8 +293,12 @@ function parseArgs(argv) {
     }
   }
 
-  if (!['amount', 'percent'].includes(opts.markupMode)) {
-    throw new Error(`不支持的 --markup-mode: ${opts.markupMode}（可选：amount | percent）`);
+  opts.markupMode ??=
+    (opts.marginProfile || 'balanced') === 'balanced' && opts.retailMargin === null && !opts.customMargins
+      ? 'mixed'
+      : 'amount';
+  if (!['amount', 'percent', 'mixed'].includes(opts.markupMode)) {
+    throw new Error(`不支持的 --markup-mode: ${opts.markupMode}（可选：mixed | amount | percent）`);
   }
   opts.upstream = opts.upstream.replace(/\/+$/, '');
   return opts;
@@ -1270,6 +1268,189 @@ function printDualPreviewToConsole(plan) {
   }
 }
 
+// Translate observed inputs to effective rules without replacing inherited fields.
+async function generateMixed(opts, profile, preset, invalid, tierNames) {
+  if (profile.key !== 'balanced') throw new Error('mixed 仅适用于标准档');
+  if (opts.presetOnly && (opts.fromFile || opts.reprice))
+    throw new Error('离线预置不可合并其他来源或重算冲突');
+  const defaults = preset.globalDefaultMarkup;
+  const known = new Map();
+  for (const p of preset.products)
+    for (const s of p.specs) {
+      const k = key(p.id, s.specName);
+      if (known.has(k)) throw new Error('预置重复 ' + k);
+      if (!s.skipped) effectiveRules(s.rules, defaults);
+      known.set(k, s);
+    }
+  const catalog = opts.presetOnly
+    ? { products: preset.products, source: '离线预置' }
+    : opts.fromFile
+      ? loadFromFile(opts.fromFile)
+      : await loadFromUpstream(opts.upstream);
+  const conflicts = [],
+    repriced = [],
+    products = [];
+  const stats = {
+    totalProducts: 0,
+    totalSpecs: 0,
+    pricedSpecs: 0,
+    skippedPlaceholderSpecs: 0,
+    defaults: 0,
+    hybrid: 0,
+    fixed: 0,
+    newSpecs: 0
+  };
+  for (const p of catalog.products) {
+    const specs = [];
+    for (const row of opts.presetOnly ? p.specs : p.specsRaw) {
+      const specName = opts.presetOnly ? row.specName : cleanSpecName(row.spec);
+      const k = key(p.id, specName);
+      const v = opts.presetOnly ? null : prices(row);
+      stats.totalSpecs++;
+      if (v ? v.every((n) => n >= 9999) : row.skipped) {
+        stats.skippedPlaceholderSpecs++;
+        specs.push({ specName, skipped: true });
+        continue;
+      }
+      if (
+        v &&
+        v.some((n, i) => n <= 0 || n >= 9999 || Math.round(n * 100) / 100 !== n || (i > 0 && n > v[i - 1]))
+      )
+        throw new Error('参考站四档价格异常 ' + k);
+      const old = known.get(k);
+      const fresh = !old || old.skipped;
+      if (fresh) stats.newSpecs++;
+      const original = fresh ? [defaults[0], null, null, null] : old.rules;
+      let rules = original,
+        applyValues = effectiveRules(rules, defaults);
+      if (v) {
+        const base = Math.round(v[3] * 100);
+        const cents = applyValues.map((x) =>
+          x.endsWith('%')
+            ? Math.round((base * Math.round(parseFloat(x) * 100)) / 10000)
+            : Math.round(Number(x) * 100)
+        );
+        // Match cent rounding of the storefront's 5% rule, including small items.
+        const floor = Math.max(1, Math.round((base * MIN_SAFE_MARGIN_PCT) / 100));
+        const issues = [];
+        if (cents[3] < floor) issues.push('最低档低于5%');
+        if (cents.some((n, i) => i && n > cents[i - 1])) issues.push('档位倒挂');
+        if (issues.length) {
+          if (opts.reprice) {
+            rules = original.slice();
+            for (let i = 3; i >= 0; i--) {
+              const required = i === 3 ? floor : cents[i + 1];
+              if (cents[i] < required) {
+                cents[i] = required;
+                rules[i] = (required / 100).toFixed(2);
+              }
+            }
+            applyValues = effectiveRules(rules, defaults);
+            repriced.push(k);
+          } else conflicts.push({ key: k, issues });
+        }
+        if (cents.some((n) => base + n >= 999900)) throw new Error('售价触及占位范围 ' + k);
+      }
+      const kind = applyValues.every((v) => v.endsWith('%'))
+        ? 'defaults'
+        : applyValues.some((v) => v.endsWith('%'))
+          ? 'hybrid'
+          : 'fixed';
+      stats[kind]++;
+      stats.pricedSpecs++;
+      specs.push({
+        specName,
+        skipped: false,
+        rules,
+        applyValues,
+        kind,
+        fresh,
+        ...(rules !== original ? { originalRules: original } : {})
+      });
+    }
+    products.push({
+      id: p.id,
+      name: p.name,
+      categoryName: p.categoryName,
+      parentCategoryName: p.parentCategoryName || null,
+      specs
+    });
+  }
+  stats.totalProducts = products.length;
+  const verifiedRules = !opts.presetOnly && !opts.fromFile && !conflicts.length;
+  const plan = {
+    meta: {
+      planVersion: '2.2.0',
+      generatedAt: new Date().toISOString(),
+      source: catalog.source,
+      offlinePreset: opts.presetOnly,
+      marginProfile: profile.key,
+      markupMode: 'mixed',
+      globalDefaultMarkup: defaults,
+      referenceDate: preset.referenceDate,
+      verifiedRules,
+      conflicts,
+      repriced
+    },
+    tierNames,
+    stats,
+    products
+  };
+  validatePlan(plan);
+  const lines = [
+    '# 标准档四档定价核对表',
+    '',
+    '全局默认 ' +
+      defaults.join(' / ') +
+      '。带 % 的值随基准变动，纯数字为固定元。继承表示会员框留空，按对应默认规则计算。大额沿用后台设置，不额外取整。',
+    '',
+    '可购 ' +
+      stats.pricedSpecs +
+      '，跳过 ' +
+      stats.skippedPlaceholderSpecs +
+      '，新品 ' +
+      stats.newSpecs +
+      '，待处理 ' +
+      conflicts.length +
+      '，已重算 ' +
+      repriced.length +
+      '。',
+    verifiedRules ? '已核验实时价格。' : '仅供预览，禁止写入。',
+    '',
+    '| 商品 ID | 规格 | 游客 | 普通 | 高级 | 合伙人 | 说明 |',
+    '| --- | --- | --- | --- | --- | --- | --- |'
+  ];
+  for (const p of products)
+    for (const s of p.specs) {
+      if (s.skipped) continue;
+      const k = key(p.id, s.specName);
+      const reason =
+        conflicts.find((c) => c.key === k)?.issues.join('、') ||
+        (s.originalRules
+          ? '重算前 ' + s.originalRules.map((x) => x ?? '继承').join('/')
+          : s.fresh
+            ? '新品默认'
+            : '后台预置');
+      lines.push(
+        '| ' +
+          [p.id, s.specName, ...s.rules.map((r, i) => r ?? '继承 ' + defaults[i]), reason]
+            .map((x) => String(x).replace(/[|\r\n]/g, ' '))
+            .join(' | ') +
+          ' |'
+      );
+    }
+  const dir = path.dirname(invalid);
+  fs.writeFileSync(path.join(dir, 'pricing-plan.json'), JSON.stringify(plan, null, 2) + '\n');
+  fs.writeFileSync(path.join(dir, 'pricing-table.md'), lines.join('\n') + '\n');
+  console.log(lines[2], lines[4], lines[5]);
+  if (conflicts.length)
+    throw new Error(
+      '请核对 pricing-table.md，确认后才使用 --reprice-conflicts 重算冲突项。' +
+        conflicts.map((c) => c.key).join('、')
+    );
+  fs.writeFileSync(invalid, plan.meta.generatedAt);
+}
+
 async function main() {
   try {
     const opts = parseArgs(process.argv.slice(2));
@@ -1305,6 +1486,7 @@ async function main() {
     const pricedProducts = [];
     const fixed = profile.key === 'balanced' && opts.markupMode === 'amount';
     const preset = JSON.parse(fs.readFileSync(PRESET_TEMPLATE_PATH, 'utf8'));
+    if (opts.markupMode === 'mixed') return await generateMixed(opts, profile, preset, invalid, tierNames);
     const known = new Map(preset.products.flatMap((p) => p.specs.map((s) => [key(p.id, s.specName), s])));
     if (profile.key === 'balanced' && opts.markupMode === 'percent') {
       profile.tagline = '百分比模式按价格带计算，随行情浮动';
@@ -1344,7 +1526,7 @@ async function main() {
         preset.globalDefaultMarkup.length === 4 &&
         opts.markupMode !== 'percent'
       ) {
-        profile.globalDefaultMarkup = preset.globalDefaultMarkup.map((x) => String(x).replace(/\.00$/, ''));
+        profile.globalDefaultMarkup = preset.fixedDefaultMarkup.map((x) => String(x).replace(/\.00$/, ''));
       }
       for (const p of preset.products || []) {
         const specs = [];
@@ -1508,6 +1690,7 @@ async function main() {
 
     const plan = {
       meta: {
+        planVersion: '2.2.0',
         generatedAt: new Date().toISOString(),
         source: sourceLabel,
         offlinePreset: opts.presetOnly,

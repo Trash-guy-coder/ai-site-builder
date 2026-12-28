@@ -14,12 +14,12 @@ node scripts/audit_site.mjs --url https://www.<你的域名> --shop-name "<你�
 - 首页 HTTPS 200 且响应正常
 - 裸域 301 重定向正常、DNSSEC 与 CNAME 正常
 - 无测试分类/测试商品误露出
-- 全站在售商品 0 倒挂、大额 5/0 尾数 0 违例。另行核对实际手续费与最低档利润
+- 全站在售商品无倒挂，实售金额与计划一致。另行核对实际手续费与最低档利润
 
 ### 第 2 分钟：检查源头是否上新商品或调价
-- 新品先使用全局固定加价 10 / 10 / 7 / 5 元。大额商品只用全局兜底可能低于目标加价。上新或行情变化时，请按人民的 AI 四档价差重新生成计划，核对估算项和大额尾数。
+- 新品默认使用 10% / 10% / 7% / 5%。上新或行情变化时重新生成计划，核对继承项和冲突项。
   ```bash
-  node scripts/generate_pricing.mjs --upstream https://www.renmindeai.com --margin-profile balanced --markup-mode amount --out-dir ./ai-site-output
+  node scripts/generate_pricing.mjs --upstream https://www.renmindeai.com --margin-profile balanced --markup-mode mixed --out-dir ./ai-site-output
   ```
   然后按 [Cua 执行指南](cua-v2.md) 同步更新新品加价即可。
 

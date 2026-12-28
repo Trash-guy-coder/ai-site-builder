@@ -1,4 +1,4 @@
-# ai-site-builder · v2.1.0
+# ai-site-builder · v2.2.0
 
 > **用 Codex / Antigravity / DeepSeek Harness / WorkBuddy，小白式一键部署属于自己的 AI 会员代理分站！**
 > Cua 直接操作浏览器控件。你负责登录、验证和付款，AI 按计划填写、保存、重新打开核对。
@@ -30,7 +30,7 @@
 
 ## 二、Cua 原生自动化
 
-[下载 V2 技能包](https://github.com/Trash-guy-coder/ai-site-builder/releases/download/v2.1.0/ai-site-builder.zip) · [执行指南](references/cua-v2.md) · [测试说明](tests/README.md)
+[下载 V2 技能包](https://github.com/Trash-guy-coder/ai-site-builder/releases/download/v2.2.0/ai-site-builder.zip) · [执行指南](references/cua-v2.md) · [测试说明](tests/README.md)
 
 一条命令复用同一个 Cua Driver 会话，支持店铺装修、三档会员、支付方式、批量改价和域名配置。网页端无需执行控制台代码。默认预览，可分阶段写入与复核。
 
@@ -39,7 +39,7 @@
 | 首次配置 | 在授权窗口或专用浏览器中操作，登录、验证码和付款由本人接手 |
 | 已有店铺 | 按分类查找商品，核对 ID 和每个规格的四档金额，只写差异 |
 | 页面异常 | 保存超时、控件缺失、规格不全立即停止，修复后重跑，自动跳过一致项 |
-| 价格变化 | 标准档按人民的 AI 当前四档价差生成固定加价，已有金额变化时列出冲突，新品实时估算 |
+| 价格变化 | 标准档保留后台固定元、百分比和留空继承规则，出现冲突时暂停，新品按全局比例计算 |
 | 网站验收 | 将前台每个规格的四档价格与上游及本次计划核对，数据缺失不报全绿 |
 
 需要 Node.js 18.3+ 和支持对应浏览器的 Cua Driver。已在 Windows 独立 Edge 的本地模拟后台测试，真实店铺、注册商及不同浏览器的控件可能有差异。不能精确绑定时由 AI 用桌面工具逐项核对。
@@ -72,7 +72,7 @@
 ```text
 请严格阅读并执行我拖入的 ai-site-builder 技能（SKILL.md 及其同目录 scripts/、references/、templates/），按标准流程帮我从 0 到 1 搭建我的 AI 会员代理分站：
 1. 店铺名称：XX（请把XX替换成你想起的店铺名字）
-2. 域名与定价：帮我按店名生成关键词查可用域名；定价采用标准推荐档（balanced，默认按加金额 +¥ 推荐），其余设置全部走默认省心方案
+2. 域名与定价：帮我按店名生成关键词查可用域名；定价采用标准推荐档（balanced，默认使用后台混合规则），其余设置全部走默认省心方案
 3. 执行方式：先运行 Cua 原生预检，在已授权的窗口或独立浏览器中通过页面控件操作，缺少驱动时请按 references/platform-install.md 帮我安装。无需我按 F12。
 4. 安全停顿：涉及登录分站后台和购买域名付款时，请明确停下来由我本人操作；我买完域名回复「已完成」后，请你继续自动完成域名绑定、DNS/301/免费防护配置与上线红绿灯体检！
 ```
@@ -99,9 +99,9 @@ node scripts/generate_pricing.mjs --preset-only
 node scripts/cua.mjs --help
 ```
 
-离线生成仅供预览。正式写入前按[执行指南](references/cua-v2.md)生成实时计划，并核对冲突。全局兜底按游客、普通会员、高级会员和 AI 合伙人分别加 10 / 10 / 7 / 5 元。
+离线生成仅供预览。正式写入前按[执行指南](references/cua-v2.md)生成实时计划，并核对冲突。全局兜底按游客、普通会员、高级会员和 AI 合伙人分别加 10% / 10% / 7% / 5%。
 
-**标准档逐规格参考人民的 AI。** 2026-12-28 的 73 个有效规格中，68 个游客与普通会员同价，5 个有差价。推荐金额来自公开报价推算，会按最低加价和大额尾数调整。[定价规则](references/pricing-rules.md)说明了计算方法和估算范围。
+**标准档按后台实际设置生成。** 50 个商品的 73 个可购规格中，39 个四档固定，7 个仅游客固定，27 个使用默认比例。继承的会员档会清空旧值。新分站的计价基准可能不同，遇到倒挂或低于 5% 的规格先预览，确认后才重算。详见[定价规则](references/pricing-rules.md)。
 
 请从旧版切换到新的完整文件夹，不再运行旧的 console_*.js 文件。
 
@@ -119,7 +119,7 @@ ai-site-builder/
 │       └── case-dashboard.png         # 案例 2：代理分站后台界面
 ├── templates/
 │   ├── site-copy.json                 # 店铺文案、富文本公告与 3 档会员标准模板
-│   └── pricing-preset.json            # 人民的 AI 固定加价参考（50 个商品，73 个可购规格）
+│   └── pricing-preset.json            # 后台四档规则（50 个商品，73 个可购规格）
 ├── references/
 │   ├── backend-dom-playbook.md        # 分站后台 DOM 控件与避坑实操手册
 │   ├── spaceship-free-setup.md        # Spaceship 中文站零付费买域、合规填址与 4 项免费防护

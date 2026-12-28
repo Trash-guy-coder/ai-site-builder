@@ -4,8 +4,15 @@ import { pricing, validatePlan } from './cua_pricing.mjs';
 export function writable(plan, now = Date.now()) {
   validatePlan(plan);
   if (plan.meta.marginProfile === 'balanced' && plan.meta.markupMode === 'amount') {
-    check(plan.meta.referenceDate && plan.meta.basisCounts, '请使用 V2.1 重新生成人民的 AI 参考计划');
+    check(plan.meta.referenceDate && plan.meta.basisCounts, '请使用当前版本重新生成固定金额计划');
   }
+  if (plan.meta.markupMode === 'mixed') {
+    check(
+      plan.meta.verifiedRules === true && plan.meta.conflicts?.length === 0,
+      '存在未解决的混合定价冲突，禁止写入'
+    );
+  }
+  check(plan.meta.planVersion === '2.2.0', '请用当前版本重新生成计划');
   const age = now - Date.parse(plan.meta.generatedAt);
   check(
     plan.meta.offlinePreset === false &&

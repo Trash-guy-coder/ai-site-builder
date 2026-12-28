@@ -22,11 +22,15 @@ globalThis.fetch = async (url) => {
   if (p.endsWith('/commodityDetail')) {
     if (problem === 'detail') return new Response('', { status: 503 });
     const values =
-      h === 'www.demo.invalid'
-        ? { missing: [60], empty: [], wrong: [61, 60, 57, 55], inverted: [60, 61, 57, 55] }[problem] || [
-            60, 60, 57, 55
-          ]
-        : [60, 55, 51, 50];
+      problem === 'mixed'
+        ? h === 'www.demo.invalid'
+          ? [222, 221.1, 215.07, 211.05]
+          : [240, 230, 220, 201]
+        : h === 'www.demo.invalid'
+          ? { missing: [60], empty: [], wrong: [61, 60, 57, 55], inverted: [60, 61, 57, 55] }[problem] || [
+              60, 60, 57, 55
+            ]
+          : [60, 55, 51, 50];
     return json({
       is_substation: 1,
       show_member_level_prices: 1,

@@ -35,7 +35,7 @@ function openPrice(p){
   const fields=[];
   function field(key,label){
     const i=add(dialog,'input','');
-    i.placeholder=label;i.value=data[key]||'';
+    i.placeholder=label;i.value=data[key]??(plan.meta.markupMode==='mixed' && p && String(label).endsWith(' 普通会员加价') ? '99.90' : '');
     fields.push([key,i])
   }
   if(p){

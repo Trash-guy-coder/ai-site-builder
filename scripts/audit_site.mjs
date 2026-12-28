@@ -553,9 +553,12 @@ async function main() {
 
       // 若提供上游对照，加载上游 AI合伙人成本映射
       const expected=new Map();
+      let mixed=false;
       if(opts.plan){
         const plan=JSON.parse(fs.readFileSync(opts.plan,'utf8'));
         validatePlan(plan);
+        mixed=plan.meta.markupMode==='mixed';
+        if(mixed && (!plan.meta.verifiedRules || plan.meta.conflicts?.length!==0))throw new Error('不能用离线或冲突计划验收');
         for(const p of plan.products)for(const spec of p.specs)if(!spec.skipped)expected.set(key(p.id,spec.specName),spec.applyValues);
       }
       const upstreamCostMap = new Map();
@@ -618,7 +621,7 @@ async function main() {
           }
 
           // 大额 5/0 尾数检测：零售价 >= 190 时，四档全部为 5 或 0 尾数
-          if (prices[0] >= 190) {
+          if (!mixed && prices[0] >= 190) {
             if (!prices.every(isMultipleOf5)) {
               largeOrderViolations.push(
                 `ID ${item.id}「${item.name}」[${specLabel}] 大额未凑整5/0: ${prices.join(' / ')}`
@@ -684,9 +687,9 @@ async function main() {
       issues.push(...inversionViolations);
 
       checks.push({
-        name: '大额商品(≥190) 5/0 尾数校验',
+        name: mixed ? '大额商品按计划核对四档' : '大额商品(≥190) 5/0 尾数校验',
         status: largeOrderViolations.length === 0 ? 'PASS' : 'FAIL',
-        detail: `大额规格四档 5/0 尾数违例 ${largeOrderViolations.length} 处`
+        detail: mixed ? '混合模式按实售与计划逐档比对，不额外限定尾数' : `大额规格四档 5/0 尾数违例 ${largeOrderViolations.length} 处`
       });
       issues.push(...largeOrderViolations);
 
