@@ -4,9 +4,11 @@
  * 零依赖（Node.js 18+）拉取上游实时商品目录与全规格详情，
  * 支持 4 种代理利润档位（balanced / low / high / custom）与双口径加价输出（加金额 +¥ / 加百分比 +%），
  * 在内存中实时读取当前底价完成防亏钳位（覆盖支付宝 4% 通道费）、0 倒挂与大额 5/0 尾数校验，
- * 输出严禁展示拿货价/成本价的 pricing-plan.json、pricing-table.md 与 F12 控制台脚本 console_apply_pricing.js。
+ * 输出严禁展示拿货价/成本价的 pricing-plan.json、pricing-table.md 与 Cua 定价计划。
  */
 
+import {validatePlan,key} from './cua_pricing.mjs';
+import {categoryItems,matrix,prices} from './catalog.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import http from 'node:http';
@@ -187,11 +189,12 @@ AI 会员分站双口径加价幅度推荐与批量改价工具（零依赖 Node
 
 选项:
   --upstream <URL>                   上游公开接口基址（默认：https://www.renmindeai.com）
-  --preset-only                      极速离线模式：直接加载 1:1 预置加价模板 templates/pricing-preset.json（<0.1秒，免网络请求）
+  --reprice-conflicts                仅在明确同意后按实时算法替换不安全的旧预置
+  --preset-only                      极速离线模式：直接加载 1:1 预置加价模板 templates/pricing-preset.json（免网络请求）
   --from-file <路径>                 从本地 JSON 快照离线生成（可选，默认实时拉取）
   --out-dir <目录>                   输出目录（默认：./ai-site-output）
   --margin-profile <档位>            利润档位：balanced（推荐默认）| low | high | custom
-  --markup-mode <口径>               控制台脚本默认写入方式：amount（默认，填固定元 +¥）| percent（填百分比 +%）
+  --markup-mode <口径>               Cua默认写入方式：amount（默认，填固定元 +¥）| percent（填百分比 +%）
   --retail-margin <数字>             custom 快捷模式：期望游客整体加价百分比，如 15（自动推算4档阶梯）
   --custom-margins <g,t1,t2,t3>      custom 精确四档模式：如 20,16,10,6（自动防亏钳位与防倒挂校验）
   --tier1-name <名称>                第1档等级名称（默认：普通会员）
@@ -238,7 +241,8 @@ function parseArgs(argv) {
 
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
-    if (arg === '--help' || arg === '-h') {
+    if (arg === '--reprice-conflicts') opts.reprice=true;
+    else if (arg === '--help' || arg === '-h') {
       opts.help = true;
     } else if (arg === '--preset-only') {
       opts.presetOnly = true;
@@ -514,7 +518,7 @@ function resolveMarginProfile(opts) {
   };
 }
 
-/* ==================== 防亏防倒挂双口径核心算法（与控制台脚本同源） ==================== */
+/* ==================== 防亏防倒挂双口径核心算法（与Cua同源） ==================== */
 
 function roundHalf(n) {
   return Math.round(n * 2) / 2;
@@ -555,7 +559,7 @@ function deriveSafeMarkupPercents(basePrice, floor, markupAmounts) {
 function computeSpecPricing(rawBasePrice, algorithmParams) {
   const basePrice = round2(Number(rawBasePrice));
   if (!Number.isFinite(basePrice) || basePrice <= 0) {
-    throw new Error(`非法基准价格: ${rawBasePrice}`);
+    throw new Error(`基准数据无效`);
   }
   if (basePrice >= 9999) {
     return { skipped: true, reason: '占位指引规格(自动跳过)' };
@@ -909,14 +913,6 @@ function flattenCategories(nodes, parentName = '', out = []) {
   return out;
 }
 
-function normalizeMatrix(raw) {
-  if (Array.isArray(raw)) return raw;
-  if (raw && typeof raw === 'object') {
-    if (Array.isArray(raw.cells)) return [raw];
-    return Object.values(raw).filter((x) => x && typeof x === 'object' && Array.isArray(x.cells));
-  }
-  return [];
-}
 
 function cleanSpecName(rawSpec) {
   const text = String(rawSpec || '默认规格')
@@ -955,10 +951,7 @@ async function loadFromUpstream(upstream) {
 
   const uniqueItems = new Map();
   for (const cat of orderedCats) {
-    const listResp = await fetchJson(
-      `${upstream}/user/api/index/commodity?categoryId=${encodeURIComponent(cat.id)}&page=1&limit=100`
-    );
-    const rows = Array.isArray(listResp.data) ? listResp.data : [];
+    const rows = await categoryItems(upstream,cat.id,fetchJson);
     for (const row of rows) {
       const id = Number(row.id);
       if (!Number.isFinite(id)) continue;
@@ -980,7 +973,7 @@ async function loadFromUpstream(upstream) {
       `${upstream}/user/api/index/commodityDetail?commodityId=${encodeURIComponent(item.id)}`
     );
     if (!detailResp || detailResp.code === 0 || !detailResp.data) {
-      return { ...item, offline: true, specsRaw: [] };
+      throw new Error('商品明细拉取失败 '+item.id);
     }
     const d = detailResp.data;
     const realCat = categoryById.get(Number(d.category_id));
@@ -996,7 +989,7 @@ async function loadFromUpstream(upstream) {
       categoryName,
       parentCategoryName,
       offline: false,
-      specsRaw: normalizeMatrix(d.level_price_compare_matrix)
+      specsRaw: matrix(d.level_price_compare_matrix)
     };
   });
 
@@ -1016,7 +1009,7 @@ function loadFromFile(filePath) {
     categoryName: String(p.categoryName || '默认分类'),
     parentCategoryName: p.parentCategoryName || null,
     offline: false,
-    specsRaw: normalizeMatrix(p.specsRaw || p.level_price_compare_matrix || [])
+    specsRaw: matrix(p.specsRaw || p.level_price_compare_matrix || [])
   }));
   return {
     source: `file:${filePath}`,
@@ -1025,7 +1018,7 @@ function loadFromFile(filePath) {
   };
 }
 
-/* ==================== 输出 Markdown 与控制台批处理脚本 ==================== */
+/* ==================== 输出 Markdown 与 Cua 定价计划 ==================== */
 
 function formatGlobalMarkupItem(val) {
   const s = String(val).trim();
@@ -1055,16 +1048,16 @@ function buildPricingMarkdown(plan) {
   const lines = [
     `# AI 会员分站双口径加价幅度推荐表`,
     '',
-    `> **说明**：由于源头实时价格会随市场动态变动，本表**不展示拿货价**，仅提供可直接填入分站后台的双口径加价幅度推荐——**默认推荐：加金额（+¥，纯数字元）**，附带 **备选参考：加百分比（+%，带 \`%\` 随行就市浮动）**。脚本运行期已在内存中按实时底价完成防亏、0 倒挂与大额 \`5/0\` 尾数校验。`,
+    `> **说明**：由于源头实时价格会随市场动态变动，本表**不展示拿货价**，仅提供可直接填入分站后台的双口径加价幅度推荐——**默认推荐：加金额（+¥，纯数字元）**，附带 **备选参考：加百分比（+%，带 \`%\` 随行就市浮动）**。离线预置不含实时核验。`,
     '',
     `- 生成时间：${meta.generatedAt}`,
-    `- 实时数据源：${meta.source}`,
+    `- 数据来源：${meta.source}`,
     `- **当前所选利润档位**：**${meta.marginProfileLabel}**（${meta.marginProfileTagline}）`,
     `- **默认写入方式**：\`${meta.markupMode}\` — ${meta.markupModeLabel}`,
     `- **后台全局兜底（${globalModeTag}，遵循 renmindeai.com 游客=普通>高级>合伙人逻辑）**：\`${globalMarkupStr}\`（游客 / ${tierNames[0]} / ${tierNames[1]} / ${tierNames[2]}）`,
     `- **双口径幅度概览**：${meta.recommendedMarkupDesc}`,
     `- 覆盖在售商品：**${stats.totalProducts}** 个｜总规格：**${stats.totalSpecs}** 个｜已精配：**${stats.pricedSpecs}** 个｜跳过 ¥9999 占位：**${stats.skippedPlaceholderSpecs}** 个`,
-    `- 质量断言：价格倒挂 **${stats.inversionCount}**｜百分比倒挂 **${stats.percentInversionCount}**｜大额 5/0 尾数违例 **${stats.largeOrderRoundingViolations}**｜低于保本底线（金额/百分比） **${stats.belowFloorCount} / ${stats.percentBelowFloorCount}**`
+    meta.offlinePreset ? "离线预置，未验实时底线和尾数" : `- 质量断言：价格倒挂 **${stats.inversionCount}**｜百分比倒挂 **${stats.percentInversionCount}**｜大额 5/0 尾数违例 **${stats.largeOrderRoundingViolations}**｜低于保本底线（金额/百分比） **${stats.belowFloorCount} / ${stats.percentBelowFloorCount}**`
   ];
 
   if (Array.isArray(meta.warnings) && meta.warnings.length > 0) {
@@ -1132,677 +1125,6 @@ function buildPricingMarkdown(plan) {
   return lines.join('\n') + '\n';
 }
 
-function buildConsoleApplyPricingJs(plan, algorithmParams) {
-  const compactPlan = plan.products.map((p) => ({
-    id: p.id,
-    name: p.name,
-    categoryName: p.categoryName,
-    parentCategoryName: p.parentCategoryName,
-    specs: p.specs.map((s) => ({
-      specName: s.specName,
-      skipped: s.skipped,
-      markupAmounts: s.markupAmounts || null,
-      markupPercents: s.markupPercents || null
-    }))
-  }));
-
-  const readableConfig = {
-    marginProfile: plan.meta.marginProfile,
-    marginProfileLabel: plan.meta.marginProfileLabel,
-    marginProfileTagline: plan.meta.marginProfileTagline,
-    markupMode: plan.meta.markupMode,
-    markupModeLabel: plan.meta.markupModeLabel,
-    recommendedMarkupDesc: plan.meta.recommendedMarkupDesc,
-    globalDefaultMarkup: plan.meta.globalDefaultMarkup,
-    tierNames: plan.tierNames,
-    warnings: plan.meta.warnings,
-    algorithmParams
-  };
-
-  const configJson = JSON.stringify(readableConfig, null, 2);
-  const productsJson = JSON.stringify(compactPlan, null, 2);
-
-  return `/**
- * AI 会员分站｜全局兜底加价 + 隐藏测试类 + 双口径逐品防倒挂精配一键批处理脚本（Mode B）
- * 适用页面：https://www.renmindeai.com/user/business/masterProducts
- * 当前利润档位：${plan.meta.marginProfileLabel}
- * 默认写入方式：${plan.meta.markupMode}（${plan.meta.markupModeLabel}）
- * 后台全局兜底：${plan.meta.globalDefaultMarkup.map(formatGlobalMarkupItem).join(' / ')}
- * 核心保障：
- *   1. 内置与 generate_pricing.mjs 完全一致的双口径防亏防倒挂动态算法（运行期仅在内存中读取实时底价算价，绝不打印或存储拿货价）
- *   2. 同时支持「加金额（amount，填固定元如 15.00）」与「加百分比（percent，填比例如 8.5%）」一键切换写入
- *   3. 严格匹配后台精确命名："<specName>游客加价"（无空格）与 "<specName> <档位名>加价"（1 个空格）
- *   4. 4 档全显式填满防继承倒挂；自动跳过 ¥9999 占位规格；大额 100% 5/0 尾数
- * 安全声明：仅读写当前页面表单，不碰密码与 Cookie，不向任何外部地址发送请求。
- */
-(() => {
-  /* ---------- 当前定价档位与写入方式配置 ---------- */
-  const PRICING_CONFIG = ${configJson};
-
-  const MIN_SAFE_MARGIN_PCT = ${MIN_SAFE_MARGIN_PCT};
-  const TIER_NAMES = PRICING_CONFIG.tierNames;
-  const DEFAULT_GLOBAL_MARKUP = PRICING_CONFIG.globalDefaultMarkup;
-  const DEFAULT_MARKUP_MODE = PRICING_CONFIG.markupMode || 'amount';
-  const ALGORITHM_PARAMS = PRICING_CONFIG.algorithmParams;
-  const PROGRESS_KEY = 'ai_site_builder_pricing_progress_v2';
-  const PRICING_PLAN = ${productsJson};
-
-  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
-  /* ---------- 与 generate_pricing.mjs 同源的双口径防亏防倒挂动态算法 ---------- */
-  function round1(n) {
-    return Math.round((Number(n) + Number.EPSILON) * 10) / 10;
-  }
-  function ceil1(n) {
-    return Math.ceil((Number(n) - 1e-9) * 10) / 10;
-  }
-  function round2(n) {
-    return Math.round((Number(n) + Number.EPSILON) * 100) / 100;
-  }
-  function formatPctNum(n) {
-    const r = round1(n);
-    return Number.isInteger(r) ? String(r) : String(r);
-  }
-  function roundHalf(n) {
-    return Math.round(n * 2) / 2;
-  }
-  function ceilHalf(n) {
-    return Math.ceil((n - 1e-9) * 2) / 2;
-  }
-  function round5(n) {
-    return Math.round(n / 5) * 5;
-  }
-  function ceil5(n) {
-    return Math.ceil((n - 1e-9) / 5) * 5;
-  }
-  function isMultipleOf5(n) {
-    const r = Math.round(n);
-    return Math.abs(n - r) < 1e-6 && r % 5 === 0;
-  }
-  function computeFloorPrice(basePrice) {
-    return round2(Math.max(basePrice * 1.05, basePrice + (basePrice < 10 ? 1.0 : 0.5)));
-  }
-  function deriveSafeMarkupPercents(basePrice, floor, markupAmounts) {
-    const minPctForFloor = Math.max(MIN_SAFE_MARGIN_PCT, ceil1(((floor - basePrice) / basePrice) * 100));
-    const pct3 = Math.max(minPctForFloor, ceil1((markupAmounts[3] / basePrice) * 100));
-    const pct2 = Math.max(pct3, round1((markupAmounts[2] / basePrice) * 100));
-    const pct1 = Math.max(pct2, round1((markupAmounts[1] / basePrice) * 100));
-    const pct0 = Math.max(pct1, round1((markupAmounts[0] / basePrice) * 100));
-    return [pct0, pct1, pct2, pct3];
-  }
-
-  function computeSpecPricing(rawBasePrice) {
-    const basePrice = round2(Number(rawBasePrice));
-    if (!Number.isFinite(basePrice) || basePrice <= 0) {
-      throw new Error('非法实时基准价');
-    }
-    if (basePrice >= 9999) {
-      return { skipped: true };
-    }
-    const floor = computeFloorPrice(basePrice);
-    let p0;
-    let p1;
-    let p2;
-    let p3;
-
-    if (ALGORITHM_PARAMS.mode === 'custom') {
-      const [r0, r1, r2, r3] = ALGORITHM_PARAMS.globalDefaultPct.map((v) => v / 100);
-      if (basePrice < 80) {
-        p3 = round2(Math.max(floor, ceilHalf(Math.max(floor, basePrice * (1 + r3)))));
-        p0 = round2(Math.max(p3, roundHalf(basePrice * (1 + r0))));
-        p2 = round2(Math.max(p3, Math.min(p0, roundHalf(basePrice * (1 + r2)))));
-        p1 = round2(Math.max(p2, Math.min(p0, roundHalf(basePrice * (1 + r1)))));
-      } else if (basePrice < 180) {
-        p3 = round2(Math.max(floor, Math.ceil(Math.max(floor, basePrice * (1 + r3)))));
-        p0 = round2(Math.max(p3, Math.round(basePrice * (1 + r0))));
-        p2 = round2(Math.max(p3, Math.min(p0, Math.round(basePrice * (1 + r2)))));
-        p1 = round2(Math.max(p2, Math.min(p0, Math.round(basePrice * (1 + r1)))));
-      } else {
-        p0 = 190;
-      }
-
-      if (basePrice >= 180 || p0 >= 190) {
-        const floor5 = ceil5(floor);
-        p3 = Math.max(floor5, round5(basePrice * (1 + r3)));
-        p0 = Math.max(p3, round5(basePrice * (1 + r0)));
-        p2 = Math.max(p3, Math.min(p0, round5(basePrice * (1 + r2))));
-        p1 = Math.max(p2, Math.min(p0, round5(basePrice * (1 + r1))));
-      }
-    } else {
-      const p3MinRate = ALGORITHM_PARAMS.globalDefaultPct[3] / 100;
-      const effectiveFloor = round2(Math.max(floor, basePrice * (1 + p3MinRate)));
-
-      if (basePrice < 15) {
-        const guestAdd =
-          basePrice < 5
-            ? ALGORITHM_PARAMS.smallAdds[0]
-            : basePrice < 10
-              ? ALGORITHM_PARAMS.smallAdds[1]
-              : ALGORITHM_PARAMS.smallAdds[2];
-        p0 = Math.max(Math.ceil(basePrice + guestAdd), Math.ceil(effectiveFloor));
-        p3 = round2(
-          Math.min(p0, Math.max(effectiveFloor, ceilHalf(basePrice + (p0 - basePrice) * ALGORITHM_PARAMS.tierRatios.small[0])))
-        );
-        p2 = round2(
-          Math.max(p3, Math.min(p0, roundHalf(basePrice + (p0 - basePrice) * ALGORITHM_PARAMS.tierRatios.small[1])))
-        );
-        p1 = round2(Math.max(p2, Math.min(p0, roundHalf(p0 - 1))));
-      } else if (basePrice < 80) {
-        const rate = basePrice < 40 ? ALGORITHM_PARAMS.midRates[0] : ALGORITHM_PARAMS.midRates[1];
-        const rawAdd = Math.min(basePrice * rate, ALGORITHM_PARAMS.midCap);
-        p3 = round2(Math.max(effectiveFloor, ceilHalf(effectiveFloor)));
-        p0 = round2(Math.max(p3, roundHalf(basePrice + rawAdd)));
-        p2 = round2(Math.max(p3, Math.min(p0, roundHalf(p3 + (p0 - p3) * ALGORITHM_PARAMS.tierRatios.mid[0]))));
-        p1 = round2(Math.max(p2, Math.min(p0, roundHalf(p3 + (p0 - p3) * ALGORITHM_PARAMS.tierRatios.mid[1]))));
-      } else if (basePrice < 180) {
-        const rate = basePrice < 130 ? ALGORITHM_PARAMS.upperMidRates[0] : ALGORITHM_PARAMS.upperMidRates[1];
-        p3 = round2(Math.max(effectiveFloor, Math.ceil(effectiveFloor)));
-        p0 = round2(Math.max(p3, Math.round(basePrice * (1 + rate))));
-        p2 = round2(
-          Math.max(p3, Math.min(p0, Math.round(p3 + (p0 - p3) * ALGORITHM_PARAMS.tierRatios.upperMid[0])))
-        );
-        p1 = round2(
-          Math.max(p2, Math.min(p0, Math.round(p3 + (p0 - p3) * ALGORITHM_PARAMS.tierRatios.upperMid[1])))
-        );
-      } else {
-        p0 = 190;
-      }
-
-      if (basePrice >= 180 || p0 >= 190) {
-        const floor5 = ceil5(effectiveFloor);
-        const rate =
-          basePrice < 300
-            ? ALGORITHM_PARAMS.largeRates[0]
-            : basePrice < 700
-              ? ALGORITHM_PARAMS.largeRates[1]
-              : ALGORITHM_PARAMS.largeRates[2];
-        p3 = floor5;
-        p0 = Math.max(floor5, round5(basePrice * (1 + rate)));
-        if (p0 === p3 && (p3 + 5 - basePrice) / basePrice <= ALGORITHM_PARAMS.largeBumpMaxRate) p0 = p3 + 5;
-        p2 = Math.max(p3, Math.min(p0, round5(p3 + (p0 - p3) * ALGORITHM_PARAMS.tierRatios.large[0])));
-        p1 = Math.max(p2, Math.min(p0, round5(p3 + (p0 - p3) * ALGORITHM_PARAMS.tierRatios.large[1])));
-      }
-    }
-
-    const markupAmounts = [
-      round2(p0 - basePrice),
-      round2(p1 - basePrice),
-      round2(p2 - basePrice),
-      round2(p3 - basePrice)
-    ];
-    const prices = markupAmounts.map((m) => round2(basePrice + m));
-    const markupPercents = deriveSafeMarkupPercents(basePrice, floor, markupAmounts);
-
-    if (!(prices[0] + 1e-6 >= prices[1] && prices[1] + 1e-6 >= prices[2] && prices[2] + 1e-6 >= prices[3])) {
-      throw new Error('防倒挂断言失败');
-    }
-    if (prices[3] + 1e-6 < floor || basePrice * (1 + markupPercents[3] / 100) + 1e-6 < floor) {
-      throw new Error('保本底线断言失败');
-    }
-    if (basePrice >= 180 || prices[0] >= 190) {
-      for (const p of prices) {
-        if (!isMultipleOf5(p)) {
-          throw new Error('大额5/0尾数断言失败');
-        }
-      }
-    }
-    return { skipped: false, markupAmounts, markupPercents };
-  }
-
-  /* ---------- DOM 工具函数（极速轮询 + 分类去重） ---------- */
-  async function waitFor(predicate, timeoutMs = 2500, stepMs = 30) {
-    const deadline = Date.now() + timeoutMs;
-    while (Date.now() < deadline) {
-      try {
-        const res = predicate();
-        if (res) return res;
-      } catch {
-        // ignore transient DOM error
-      }
-      await sleep(stepMs);
-    }
-    return null;
-  }
-
-  function setNativeValue(el, value) {
-    if (!el) return false;
-    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
-    if (setter) setter.call(el, String(value));
-    else el.value = String(value);
-    el.dispatchEvent(new Event('input', { bubbles: true }));
-    el.dispatchEvent(new Event('change', { bubbles: true }));
-    return true;
-  }
-
-  function isVisible(el) {
-    return Boolean(el && (el.offsetParent !== null || el.getClientRects().length > 0));
-  }
-
-  function findVisibleByText(selector, matcher) {
-    const els = Array.from(document.querySelectorAll(selector)).filter(isVisible);
-    return els.find((el) => {
-      const txt = (el.textContent || el.value || '').trim();
-      return typeof matcher === 'function' ? matcher(txt, el) : txt === matcher;
-    });
-  }
-
-  function getCategoryButtons() {
-    const nav =
-      document.querySelector('nav[aria-label*="商品分类"], [role="navigation"][aria-label*="商品分类"]') ||
-      document;
-    return Array.from(nav.querySelectorAll('button, a')).filter(isVisible);
-  }
-
-  function getVisibleModal() {
-    return Array.from(document.querySelectorAll('.layui-layer, .modal.show, [role="dialog"]')).find(isVisible) || null;
-  }
-
-  let currentCategoryKey = '';
-  async function selectCategory(categoryName, parentCategoryName, delayMs = 180) {
-    const key = \`\${parentCategoryName || ''}::\${categoryName}\`;
-    if (currentCategoryKey === key) return true;
-    if (parentCategoryName) {
-      const expandBtn = getCategoryButtons().find((el) => {
-        const label = (el.getAttribute('aria-label') || el.textContent || '').trim();
-        return label.includes(\`展开\${parentCategoryName}\`);
-      });
-      if (expandBtn) {
-        expandBtn.click();
-        await sleep(120);
-      }
-    }
-
-    const btn = getCategoryButtons().find((el) => {
-      const txt = (el.textContent || '').replace(/\\s+/g, ' ').trim();
-      return txt === categoryName || txt.startsWith(\`\${categoryName} \`);
-    });
-    if (!btn) return false;
-    btn.click();
-    currentCategoryKey = key;
-    await sleep(delayMs);
-    await waitFor(() => document.querySelectorAll('tbody tr').length > 0, 1800, 30);
-    return true;
-  }
-
-  function findSpecInput(modal, exactLabel) {
-    const inputs = Array.from(modal.querySelectorAll('input')).filter(
-      (el) => el.type !== 'hidden' && el.type !== 'checkbox' && el.type !== 'radio'
-    );
-    const direct = inputs.find((el) => {
-      const a = (el.getAttribute('aria-label') || '').trim();
-      const t = (el.getAttribute('title') || '').trim();
-      const p = (el.getAttribute('placeholder') || '').trim();
-      return a === exactLabel || t === exactLabel || p === exactLabel;
-    });
-    if (direct) return direct;
-    return (
-      inputs.find((el) => {
-        const lbl =
-          (el.id && modal.querySelector(\`label[for="\${CSS.escape(el.id)}"]\`)?.textContent) ||
-          el.closest('label, td, .layui-form-item')?.textContent ||
-          '';
-        return lbl.replace(/\\s+/g, ' ').trim().includes(exactLabel);
-      }) || null
-    );
-  }
-
-  // 仅在内存中读取当前弹窗行的实时基准价用于动态算价，绝不对外展示或记录
-  function tryReadLiveBasePriceInMemory(inputEl) {
-    const row = inputEl?.closest('tr, .spec-item, .layui-form-item');
-    if (!row) return null;
-    const text = (row.textContent || '').replace(/\\s+/g, ' ');
-    const m = text.match(/(?:进价|拿货价|成本|主站价|原价)[：:\\s¥￥]*(\\d+(?:\\.\\d+)?)/);
-    if (m) return Number(m[1]);
-    return null;
-  }
-
-  function formatInputValues(markupAmounts, markupPercents, markupMode) {
-    if (markupMode === 'percent') {
-      return markupPercents.map((p) => \`\${formatPctNum(p)}%\`);
-    }
-    return markupAmounts.map((m) => round2(m).toFixed(2));
-  }
-
-  /* ---------- 1. 一键设置全局默认加价（按当前所选利润档位，加百分比兜底） ---------- */
-  async function setGlobalDefaultMarkup() {
-    const trigger = findVisibleByText('button, a', (t) => t.includes('默认加价设置'));
-    if (!trigger) {
-      console.error('[ai-site-builder] 未找到【默认加价设置】按钮，请确认位于 /user/business/masterProducts');
-      return false;
-    }
-    trigger.click();
-    await sleep(450);
-
-    const inputs = Array.from(document.querySelectorAll('input')).filter(
-      (el) => isVisible(el) && (el.getAttribute('placeholder') || '').includes('例如 10% 或 2')
-    );
-    if (inputs.length < 4) {
-      console.error(\`[ai-site-builder] 预期找到 4 个默认加价输入框，实际找到 \${inputs.length} 个。\`);
-      return false;
-    }
-    for (let i = 0; i < 4; i++) {
-      setNativeValue(inputs[i], DEFAULT_GLOBAL_MARKUP[i]);
-    }
-    await sleep(200);
-
-    const saveLink = findVisibleByText('a, button', '保存');
-    if (!saveLink) {
-      console.error('[ai-site-builder] 未找到弹窗【保存】链接按钮，请手动点击保存。');
-      return false;
-    }
-    saveLink.click();
-    await sleep(400);
-    console.log(
-      \`%c[ai-site-builder] 全局默认加价已设为 \${DEFAULT_GLOBAL_MARKUP.map((x) => \`+\${x}\`).join(' / ')}（\${PRICING_CONFIG.marginProfileLabel}）！\`,
-      'color:#16a34a;font-weight:bold;'
-    );
-    return true;
-  }
-
-  /* ---------- 2. 一键隐藏「测试」分类全部商品 ---------- */
-  async function hideTestCategory() {
-    const ok = await selectCategory('测试', null, 500);
-    if (!ok) {
-      console.warn('[ai-site-builder] 左侧未找到【测试】分类（可能已无测试商品）。');
-      return { foundCategory: false, closedCount: 0 };
-    }
-    let closedCount = 0;
-    const switches = Array.from(document.querySelectorAll('input[type="checkbox"]')).filter((cb) => {
-      const tr = cb.closest('tr');
-      return Boolean(tr && isVisible(tr));
-    });
-    for (const cb of switches) {
-      if (cb.checked) {
-        const layuiSwitch = cb.nextElementSibling?.classList?.contains('layui-form-switch')
-          ? cb.nextElementSibling
-          : cb.closest('td')?.querySelector('.layui-form-switch');
-        if (layuiSwitch) layuiSwitch.click();
-        else cb.click();
-        closedCount++;
-        await sleep(300);
-      }
-    }
-    console.log(
-      \`%c[ai-site-builder] 已关闭「测试」分类下 \${closedCount} 个商品开关，请刷新页面核验全部为关闭状态。\`,
-      'color:#16a34a;font-weight:bold;'
-    );
-    return { foundCategory: true, closedCount };
-  }
-
-  /* ---------- 3. 极速批量精配改价（按分类免重复搜索 + DOM 就绪轮询 + 自动跳过已一致项） ---------- */
-  async function applyPricingBatch({
-    dryRun = true,
-    startIndex = 0,
-    limit = PRICING_PLAN.length,
-    useLiveBase = true,
-    markupMode = DEFAULT_MARKUP_MODE,
-    skipIfUnchanged = true,
-    delayMs = 150
-  } = {}) {
-    const mode = markupMode === 'percent' ? 'percent' : 'amount';
-    const endIndex = Math.min(PRICING_PLAN.length, startIndex + limit);
-    const summary = [];
-    const t0 = Date.now();
-    currentCategoryKey = '';
-
-    console.log(
-      \`[ai-site-builder] 极速模式启动｜档位：\${PRICING_CONFIG.marginProfileLabel}｜写入方式：\${mode === 'percent' ? '加百分比 (+%)' : '加金额 (+¥)'}｜第 \${startIndex} ~ \${endIndex - 1} 个商品（共 \${PRICING_PLAN.length} 个），dryRun=\${dryRun}\`
-    );
-
-    for (let i = startIndex; i < endIndex; i++) {
-      const product = PRICING_PLAN[i];
-      const activeSpecs = product.specs.filter((s) => !s.skipped);
-      if (activeSpecs.length === 0) {
-        summary.push({
-          id: product.id,
-          name: product.name,
-          mode,
-          markupAmount: '-',
-          markupPercent: '-',
-          status: 'skip(全部为占位规格)'
-        });
-        continue;
-      }
-
-      const catOk = await selectCategory(product.categoryName, product.parentCategoryName, delayMs);
-      if (!catOk) {
-        summary.push({
-          id: product.id,
-          name: product.name,
-          mode,
-          markupAmount: '-',
-          markupPercent: '-',
-          status: \`warn(未找到分类:\${product.categoryName})\`
-        });
-        continue;
-      }
-
-      const idRegex = new RegExp(\`ID\\\\s*\${product.id}\\\\b\`);
-      // 优先直接在当前分类已展示表格行中命中，免去每次重复搜索的漫长等待
-      let targetRow = Array.from(document.querySelectorAll('tr')).find(
-        (tr) => isVisible(tr) && idRegex.test(tr.textContent || '')
-      );
-
-      if (!targetRow) {
-        const searchBox = Array.from(document.querySelectorAll('input[type="search"], input[type="text"]')).find(
-          (el) =>
-            isVisible(el) &&
-            ((el.getAttribute('placeholder') || '').includes('搜索商品名称或ID') ||
-              (el.getAttribute('aria-label') || '').includes('搜索商品名称或ID'))
-        );
-        const searchBtn = findVisibleByText('button, a', '搜索商品');
-        if (searchBox && searchBtn) {
-          setNativeValue(searchBox, String(product.id));
-          searchBtn.click();
-          targetRow = await waitFor(
-            () => Array.from(document.querySelectorAll('tr')).find((tr) => isVisible(tr) && idRegex.test(tr.textContent || '')),
-            1800,
-            30
-          );
-          currentCategoryKey = ''; // 搜索后列表已被筛选，下个商品需重切分类恢复全列表
-        }
-      }
-
-      if (!targetRow) {
-        summary.push({
-          id: product.id,
-          name: product.name,
-          mode,
-          markupAmount: '-',
-          markupPercent: '-',
-          status: 'skip(当前分类未匹配到精确ID)'
-        });
-        continue;
-      }
-
-      const priceBtn = Array.from(targetRow.querySelectorAll('button, a')).find(
-        (el) => (el.textContent || '').trim() === '规格定价'
-      );
-      if (!priceBtn) {
-        summary.push({
-          id: product.id,
-          name: product.name,
-          mode,
-          markupAmount: '-',
-          markupPercent: '-',
-          status: 'warn(行内无规格定价按钮)'
-        });
-        continue;
-      }
-      priceBtn.click();
-      const modal =
-        (await waitFor(() => {
-          const m = getVisibleModal();
-          return m && m.querySelectorAll('input').length >= 4 ? m : null;
-        }, 2200, 30)) || document;
-
-      let filledSpecs = 0;
-      let changedAny = false;
-      let previewAmounts = null;
-      let previewPercents = null;
-
-      for (const spec of activeSpecs) {
-        const labels = [
-          \`\${spec.specName}游客加价\`,
-          \`\${spec.specName} \${TIER_NAMES[0]}加价\`,
-          \`\${spec.specName} \${TIER_NAMES[1]}加价\`,
-          \`\${spec.specName} \${TIER_NAMES[2]}加价\`
-        ];
-        const inputs = labels.map((lbl) => findSpecInput(modal, lbl));
-        if (inputs.some((x) => !x)) {
-          console.warn(\`[ai-site-builder] ID \${product.id} 规格「\${spec.specName}」未找齐 4 个输入框:\`, labels);
-          continue;
-        }
-
-        let chosenAmounts = spec.markupAmounts;
-        let chosenPercents = spec.markupPercents;
-        if (useLiveBase) {
-          const liveBase = tryReadLiveBasePriceInMemory(inputs[0]);
-          if (liveBase && liveBase < 9999) {
-            const liveRes = computeSpecPricing(liveBase);
-            if (!liveRes.skipped) {
-              chosenAmounts = liveRes.markupAmounts;
-              chosenPercents = liveRes.markupPercents;
-            }
-          }
-        }
-
-        if (!previewAmounts) {
-          previewAmounts = chosenAmounts.map((m) => \`+¥\${round2(m).toFixed(2)}\`).join('/');
-          previewPercents = chosenPercents.map((p) => \`+\${formatPctNum(p)}%\`).join('/');
-        }
-
-        const valuesToWrite = formatInputValues(chosenAmounts, chosenPercents, mode);
-        const alreadySame = inputs.every((inp, idx) => {
-          const cur = String(inp.value || '').trim();
-          const tgt = String(valuesToWrite[idx]).trim();
-          if (cur === tgt) return true;
-          return !cur.endsWith('%') && !tgt.endsWith('%') && Number.isFinite(Number(cur)) && Math.abs(Number(cur) - Number(tgt)) < 1e-4;
-        });
-        if (!alreadySame) changedAny = true;
-
-        if (!dryRun && (!skipIfUnchanged || !alreadySame)) {
-          for (let k = 0; k < 4; k++) {
-            setNativeValue(inputs[k], valuesToWrite[k]);
-          }
-        }
-        filledSpecs++;
-      }
-
-      if (dryRun || (skipIfUnchanged && !changedAny && filledSpecs > 0)) {
-        const closeBtn = modal.querySelector('.layui-layer-close, button[aria-label="Close"], .close') || findVisibleByText('a, button', '取消');
-        if (closeBtn) closeBtn.click();
-        await waitFor(() => !getVisibleModal(), 1200, 25);
-        summary.push({
-          id: product.id,
-          name: product.name,
-          mode,
-          markupAmount: previewAmounts || '-',
-          markupPercent: previewPercents || '-',
-          status: dryRun ? \`dryRun(就绪 \${filledSpecs}/\${activeSpecs.length})\` : 'skip(已一致免重复保存)'
-        });
-        if (!dryRun) {
-          localStorage.setItem(PROGRESS_KEY, JSON.stringify({ nextIndex: i + 1, updatedAt: new Date().toISOString() }));
-        }
-      } else {
-        const saveLink = findVisibleByText('a, button', '保存');
-        if (saveLink && filledSpecs > 0) {
-          saveLink.click();
-          await waitFor(() => !getVisibleModal(), 2500, 30);
-          localStorage.setItem(PROGRESS_KEY, JSON.stringify({ nextIndex: i + 1, updatedAt: new Date().toISOString() }));
-          summary.push({
-            id: product.id,
-            name: product.name,
-            mode,
-            markupAmount: previewAmounts || '-',
-            markupPercent: previewPercents || '-',
-            status: \`saved(\${filledSpecs}/\${activeSpecs.length})\`
-          });
-        } else {
-          const closeBtn = modal.querySelector('.layui-layer-close, button[aria-label="Close"], .close') || findVisibleByText('a, button', '取消');
-          if (closeBtn) closeBtn.click();
-          await waitFor(() => !getVisibleModal(), 1200, 25);
-          summary.push({
-            id: product.id,
-            name: product.name,
-            mode,
-            markupAmount: previewAmounts || '-',
-            markupPercent: previewPercents || '-',
-            status: 'warn(未保存)'
-          });
-        }
-      }
-    }
-
-    const sec = ((Date.now() - t0) / 1000).toFixed(1);
-    console.table(summary);
-    if (!dryRun && endIndex < PRICING_PLAN.length) {
-      console.log(
-        \`%c[ai-site-builder] 本批耗时 \${sec}s！继续下一批请执行：await window.__AI_SITE_PRICING__.resume({ limit: \${limit}, markupMode: '\${mode}' })\`,
-        'color:#2563eb;font-weight:bold;'
-      );
-    } else if (!dryRun) {
-      console.log(\`%c[ai-site-builder] 全部商品已极速处理完毕（总耗时 \${sec}s）！请运行 audit_site.mjs 进行上线验收。\`, 'color:#16a34a;font-weight:bold;');
-    }
-    return summary;
-  }
-
-  /* ---------- 4. 一键极速跑完全流程（全局兜底 + 隐藏测试 + 全站精配） ---------- */
-  async function applyAllFast({ markupMode = DEFAULT_MARKUP_MODE, useLiveBase = true, skipIfUnchanged = true } = {}) {
-    await setGlobalDefaultMarkup();
-    await hideTestCategory();
-    return applyPricingBatch({
-      dryRun: false,
-      startIndex: 0,
-      limit: PRICING_PLAN.length,
-      useLiveBase,
-      markupMode,
-      skipIfUnchanged
-    });
-  }
-
-  async function resume({ dryRun = false, limit = PRICING_PLAN.length, useLiveBase = true, markupMode = DEFAULT_MARKUP_MODE } = {}) {
-    let nextIndex = 0;
-    try {
-      const saved = JSON.parse(localStorage.getItem(PROGRESS_KEY) || '{}');
-      if (Number.isInteger(saved.nextIndex)) nextIndex = saved.nextIndex;
-    } catch {
-      nextIndex = 0;
-    }
-    return applyPricingBatch({ dryRun, startIndex: nextIndex, limit, useLiveBase, markupMode });
-  }
-
-  function resetProgress() {
-    localStorage.removeItem(PROGRESS_KEY);
-    console.log('[ai-site-builder] 已重置断点续跑进度。');
-  }
-
-  window.__AI_SITE_PRICING__ = {
-    config: PRICING_CONFIG,
-    plan: PRICING_PLAN,
-    computeSpecPricing,
-    setGlobalDefaultMarkup,
-    hideTestCategory,
-    applyPricingBatch,
-    applyAllFast,
-    resume,
-    resetProgress
-  };
-
-  console.log(
-    \`%c[ai-site-builder] 极速批量改价助手已就绪（档位：\${PRICING_CONFIG.marginProfileLabel}｜默认写入：\${DEFAULT_MARKUP_MODE === 'percent' ? '加百分比 (+%)' : '加金额 (+¥)'}｜全局兜底：\${DEFAULT_GLOBAL_MARKUP.map((x) => String(x).endsWith('%') ? \`+\${x}\` : \`+¥\${x}\`).join(' / ')}｜共 \${PRICING_PLAN.length} 个商品）！\\n\` +
-      '🚀 一键全自动极速完成（推荐，约 15~25 秒跑完）：await window.__AI_SITE_PRICING__.applyAllFast()\\n' +
-      '或分步执行：\\n' +
-      '1) 全局兜底：await window.__AI_SITE_PRICING__.setGlobalDefaultMarkup()\\n' +
-      '2) 隐藏测试：await window.__AI_SITE_PRICING__.hideTestCategory()\\n' +
-      '3) 预览前5个：await window.__AI_SITE_PRICING__.applyPricingBatch({ dryRun: true, limit: 5 })\\n' +
-      '4) 全量极速写入：await window.__AI_SITE_PRICING__.applyPricingBatch({ dryRun: false })',
-    'color:#16a34a;font-weight:bold;'
-  );
-})();
-`;
-}
-
 function printDualPreviewToConsole(plan) {
   const flatSpecs = [];
   for (const p of plan.products) {
@@ -1851,6 +1173,9 @@ async function main() {
       process.exit(0);
     }
 
+    const invalid=path.resolve(opts.outDir,'pricing-plan.status');
+    fs.mkdirSync(path.dirname(invalid),{recursive:true});
+    fs.writeFileSync(invalid,'计划未完成，勿沿用旧文件');
     const profile = resolveMarginProfile(opts);
     for (const w of profile.warnings) {
       console.warn(w);
@@ -1871,12 +1196,15 @@ async function main() {
       percentBelowFloorCount: 0
     };
 
+    const conflicts=[];
     const pricedProducts = [];
+    const fixed = profile.key==='balanced' && opts.markupMode==='amount';
+    const preset = JSON.parse(fs.readFileSync(PRESET_TEMPLATE_PATH,'utf8'));
+    const known = new Map(preset.products.flatMap(p=>p.specs.map(s=>[key(p.id,s.specName),s])));
     if (opts.presetOnly) {
-      if (!fs.existsSync(PRESET_TEMPLATE_PATH)) {
-        throw new Error(`未找到 1:1 预置模板: ${PRESET_TEMPLATE_PATH}`);
-      }
-      const preset = JSON.parse(fs.readFileSync(PRESET_TEMPLATE_PATH, 'utf8'));
+      if(!Array.isArray(preset.globalDefaultMarkup)||preset.globalDefaultMarkup.length!==4)throw new Error("预置缺少全局四档");
+      if(!fixed || opts.fromFile || opts.reprice) throw new Error('--preset-only 仅支持标准档固定金额，其他档位请使用实时目录');
+      profile.warnings.push('离线预置仅校验四档和顺序，未核验实时目录、保本或尾数。');
       sourceLabel = `1:1 预置模板 (${path.basename(PRESET_TEMPLATE_PATH)})`;
       if (Array.isArray(preset.globalDefaultMarkup) && preset.globalDefaultMarkup.length === 4 && opts.markupMode !== 'percent') {
         profile.globalDefaultMarkup = preset.globalDefaultMarkup.map((x) => String(x).replace(/\.00$/, ''));
@@ -1896,7 +1224,7 @@ async function main() {
             continue;
           }
           const markupAmounts = s.markupAmounts;
-          const markupPercents = s.markupPercents || [10, 10, 7, 5];
+          const markupPercents = s.markupPercents;
           const markupAmountLabels = markupAmounts.map(formatAmountLabel);
           const markupPercentLabels = markupPercents.map(formatPercentLabel);
           const applyValues =
@@ -1940,9 +1268,7 @@ async function main() {
         const specs = [];
         for (const row of product.specsRaw) {
           const specName = cleanSpecName(row.spec);
-          const cells = Array.isArray(row.cells) ? row.cells : [];
-          const upstreamPrices = cells.map((c) => Number(c?.price)).filter((n) => Number.isFinite(n));
-          if (upstreamPrices.length === 0) continue;
+          const upstreamPrices = prices(row);
 
           // 仅在内存中读取上游最低有效档位作为实时基准价参与防亏算价，绝不写入任何输出报表
           const internalBasePrice =
@@ -1961,6 +1287,17 @@ async function main() {
             continue;
           }
 
+          const old=fixed && known.get(key(product.id,specName));
+          if(old && !old.skipped){
+            const original={...computed};
+            computed.markupAmounts=old.markupAmounts;
+            computed._internalPrices=old.markupAmounts.map(n=>round2(n+internalBasePrice));
+            computed.markupPercents=deriveSafeMarkupPercents(internalBasePrice,computed._internalFloor,old.markupAmounts);
+            try{assertPricingValid(internalBasePrice,computed)}catch{
+              conflicts.push(key(product.id,specName));
+              Object.assign(computed,original);
+            }
+          }
           const [p0, p1, p2, p3] = computed._internalPrices;
           const [pct0, pct1, pct2, pct3] = computed.markupPercents;
           if (!(p0 >= p1 && p1 >= p2 && p2 >= p3)) stats.inversionCount++;
@@ -2011,6 +1348,11 @@ async function main() {
       }
     }
 
+    if(conflicts.length){
+      if(!opts.reprice)throw new Error('旧预置不满足实时安全底线或尾数，请核对这些规格，明确同意后才可使用 --reprice-conflicts：'+conflicts.join('、'));
+      profile.warnings.push('已重新计算冲突规格：'+conflicts.join('、'));
+      console.warn(profile.warnings.at(-1));
+    }
     if (
       stats.inversionCount > 0 ||
       stats.percentInversionCount > 0 ||
@@ -2025,6 +1367,8 @@ async function main() {
       meta: {
         generatedAt: new Date().toISOString(),
         source: sourceLabel,
+        offlinePreset:opts.presetOnly,
+        repriced:conflicts,
         marginProfile: profile.key,
         marginProfileLabel: profile.label,
         marginProfileTagline: profile.tagline,
@@ -2042,20 +1386,20 @@ async function main() {
       products: pricedProducts
     };
 
+    validatePlan(plan);
     const outDir = path.resolve(process.cwd(), opts.outDir);
     fs.mkdirSync(outDir, { recursive: true });
 
     const files = {
       json: path.join(outDir, 'pricing-plan.json'),
       md: path.join(outDir, 'pricing-table.md'),
-      js: path.join(outDir, 'console_apply_pricing.js')
     };
 
     fs.writeFileSync(files.json, JSON.stringify(plan, null, 2) + '\n', 'utf8');
     fs.writeFileSync(files.md, buildPricingMarkdown(plan), 'utf8');
-    fs.writeFileSync(files.js, buildConsoleApplyPricingJs(plan, profile.algorithmParams), 'utf8');
 
-    console.log('✅ 全站双口径加价幅度推荐方案已生成并通过全部断言（不展示拿货价）：');
+    fs.writeFileSync(invalid,plan.meta.generatedAt);
+    console.log('✅ 全站双口径加价幅度推荐方案已生成并通过所选模式校验（不展示拿货价）：');
     console.log(`   - 利润档位：${profile.label}`);
     console.log(`   - 默认写入方式：${opts.markupMode}（${MARKUP_MODE_LABELS[opts.markupMode]}）`);
     console.log(`   - 方式一｜全局兜底加价（${opts.markupMode === 'percent' ? '加百分比' : '默认加金额 +¥'}）：${profile.globalDefaultMarkup.map(formatGlobalMarkupItem).join(' / ')}`);
@@ -2069,13 +1413,12 @@ async function main() {
       `   - 规格统计：总计 ${stats.totalSpecs}｜已精配 ${stats.pricedSpecs}｜跳过 ¥9999 占位 ${stats.skippedPlaceholderSpecs}`
     );
     console.log(
-      `   - 质量核验：价格倒挂 ${stats.inversionCount}｜百分比倒挂 ${stats.percentInversionCount}｜大额 5/0 尾数违例 ${stats.largeOrderRoundingViolations}｜低于保本底线 ${stats.belowFloorCount}/${stats.percentBelowFloorCount}`
+      opts.presetOnly ? "离线预置，仅校验四档格式与顺序" : `   - 质量核验：价格倒挂 ${stats.inversionCount}｜百分比倒挂 ${stats.percentInversionCount}｜大额 5/0 尾数违例 ${stats.largeOrderRoundingViolations}｜低于保本底线 ${stats.belowFloorCount}/${stats.percentBelowFloorCount}`
     );
     printDualPreviewToConsole(plan);
     console.log(`\n📁 输出文件：`);
     console.log(`   - 双口径加价 JSON：${files.json}`);
     console.log(`   - 双口径推荐总表：${files.md}`);
-    console.log(`   - 控制台批处理脚本：${files.js}`);
   } catch (err) {
     console.error(`❌ 执行失败: ${err.message}`);
     process.exit(1);

@@ -1,7 +1,7 @@
-# ai-site-builder
+# ai-site-builder · v2.0.0
 
 > **用 Codex / Antigravity / DeepSeek Harness / WorkBuddy，小白式一键部署属于自己的 AI 会员代理分站！**
-> 全程由 AI 自动完成店铺装修、会员等级、防亏定价、解析绑定、免费防护与上线体检——**你只需要登录账号，并在购买域名时选好自己喜欢的域名完成付款即可。**
+> Cua 直接操作浏览器控件。你负责登录、验证和付款，AI 按计划填写、保存、重新打开核对。
 >
 > 🤝 本项目与分站系统由 **[www.renmindeai.com](https://www.renmindeai.com)** 提供支持。
 
@@ -28,30 +28,21 @@
 
 ---
 
-## 二、为什么零基础小白也能 20 分钟上线？
+## 二、Cua 原生自动化
 
-本项目采用标准 Agent Skill（`SKILL.md`）+ 零依赖 Node.js 18+ 脚本设计（无需 `npm install`），**以开源通用驱动 [`trycua/cua`（Cua Driver）](https://github.com/trycua/cua) 与工具内置浏览器操控为主导**，支持 **Codex / Antigravity / DeepSeek Harness / WorkBuddy**（同时兼容 Claude Code / Cursor / OpenClaw）：
+[下载 V2 技能包](https://github.com/Trash-guy-coder/ai-site-builder/releases/download/v2.0.0/ai-site-builder.zip) · [执行指南](references/cua-v2.md) · [测试说明](tests/README.md)
 
-- **不挑用户浏览器**：无论你平时用的是 Windows 自带 **Edge、360、QQ 浏览器、夸克、Chrome 还是 macOS Safari**，无需另装 Chrome，也无需虚拟机；
-- **彻底告别手动按 F12**：AI 直接对照填写分站后台与 Spaceship 域名解析网页！
+一条命令复用同一个 Cua Driver 会话，支持店铺装修、三档会员、支付方式、批量改价和域名配置。网页端无需执行控制台代码。默认预览，可分阶段写入与复核。
 
-| 运行模式 | 怎么工作 | 适用工具 |
-| --- | --- | --- |
-| **Mode A（首选全自动｜Cua 主导）** | 通过 **[`trycua/cua`（Cua Driver）](https://github.com/trycua/cua)** 或工具内置浏览器/Computer Use，直接操控你平时打开的任意浏览器，**自动对照填写分站后台表单、改价、申请 CNAME、配置 Spaceship DNS/301/DNSSEC 并点检测直到 `5/5` 全绿**。 | **Codex + Cua Driver**、**DeepSeek Harness（原生支持 Cua）**、**Antigravity（含 Orca）**、**WorkBuddy**、Claude Code / Cursor + Cua、OpenClaw |
-| **Mode B（备用降级｜脚本 + F12）** | 仅在不便安装 Cua 驱动时作为备用：自动生成成品文案、双口径防亏加价方案与 F12 控制台脚本。 | 不装桌面驱动的纯 CLI 环境 |
-| **Mode C（最后兜底｜纯图文保姆引导）** | 即使电脑未装 Node.js、也无任何浏览器工具，AI 也会自动输出可直接复制的成品文案与按钮级点击清单。 | 任意纯聊天窗口 / 受限环境 |
+| 使用情形 | 处理方式 |
+| --- | --- |
+| 首次配置 | 在授权窗口或专用浏览器中操作，登录、验证码和付款由本人接手 |
+| 已有店铺 | 按分类查找商品，核对 ID 和每个规格的四档金额，只写差异 |
+| 页面异常 | 保存超时、控件缺失、规格不全立即停止，修复后重跑，自动跳过一致项 |
+| 价格变化 | 标准档按商品和规格复用固定加价，冲突列出后等待决定，新品实时计算 |
+| 网站验收 | 将前台每个规格的四档价格与上游及本次计划核对，数据缺失不报全绿 |
 
-> **1 分钟装好 Cua Driver（让 Codex / DeepSeek Harness / Claude Code / Cursor 秒变全自动，不挑浏览器）**：
-> - Windows (PowerShell)：`irm https://cua.ai/driver/install.ps1 | iex` → `cua-driver connect`
-> - macOS / Linux：`/bin/bash -c "$(curl -fsSL https://cua.ai/driver/install.sh)"` → `cua-driver connect`
-> - DeepSeek Harness 专属一键对接：`cua-driver mcp-config --client deepseek-harness`（详见 [references/platform-install.md](references/platform-install.md)）
-
-### 全程你只需自己动手 2 个关键停顿点（资金与账号 100% 安全）
-
-1. **亲自登录分站后台**：打开 [`https://www.renmindeai.com/user/business/index`](https://www.renmindeai.com/user/business/index) 登录你的账号（AI 绝不索要账号密码）。
-2. **选好域名亲自付款**：AI 先帮你用 RDAP 实时筛出未被注册的好域名，你只需打开 **Spaceship 中文站**（[`https://www.spaceship.com/zh/`](https://www.spaceship.com/zh/)，支持支付宝）选好裸域名完成付款；**买完域名后告诉 AI「已付款」**，支持浏览器/Computer Use 的工具会继续自动完成分站绑定 `www`、配置解析、删除 `@` 冲突记录、开启免费 301 重定向、开启 DNSSEC 并跑完上线红绿灯体检！
-
----
+需要 Node.js 18.3+ 和支持对应浏览器的 Cua Driver。已在 Windows 独立 Edge 的本地模拟后台测试，真实店铺、注册商及不同浏览器的控件可能有差异。不能精确绑定时由 AI 用桌面工具逐项核对。
 
 ## 三、3 步极速开始（小白照做就行）
 
@@ -62,7 +53,7 @@
 
 ### 第 2 步：加载本技能到你的 AI 工具（两种方式任选）
 
-- **方式 A（小白最省事｜免安装）**：在 [Releases](https://github.com/Trash-guy-coder/ai-site-builder/releases) 下载 `ai-site-builder.zip` 解压后，**直接把整个 `ai-site-builder` 文件夹（或里面的 `SKILL.md`）拖进 Codex / Antigravity / DeepSeek Harness / WorkBuddy 聊天框**，然后粘贴下方第 3 步的**激活 Prompt** 发送即可直接执行！
+- **方式 A（小白最省事｜免安装）**：在 [Releases](https://github.com/Trash-guy-coder/ai-site-builder/releases) 下载 `ai-site-builder.zip` 解压后，**直接把整个 `ai-site-builder` 文件夹拖进 Codex / Antigravity / DeepSeek Harness / WorkBuddy 聊天框**，然后粘贴下方第 3 步的**激活 Prompt** 发送即可直接执行！
 - **方式 B（永久安装｜适合长期复用）**：直接 `git clone` 到对应工具技能目录：
   - **Codex**：`git clone https://github.com/Trash-guy-coder/ai-site-builder.git ~/.codex/skills/ai-site-builder`
   - **Antigravity（含 Orca）**：`git clone https://github.com/Trash-guy-coder/ai-site-builder.git ~/.agents/skills/ai-site-builder`
@@ -82,7 +73,7 @@
 请严格阅读并执行我拖入的 ai-site-builder 技能（SKILL.md 及其同目录 scripts/、references/、templates/），按标准流程帮我从 0 到 1 搭建我的 AI 会员代理分站：
 1. 店铺名称：XX（请把XX替换成你想起的店铺名字）
 2. 域名与定价：帮我按店名生成关键词查可用域名；定价采用标准推荐档（balanced，默认按加金额 +¥ 推荐），其余设置全部走默认省心方案
-3. 执行方式：优先使用 Cua Driver（cua-driver）或工具内置浏览器全自动对照填写我当前打开的浏览器（不挑 Edge/360/QQ/Safari/Chrome，尽量不用我手动按 F12）；如果检测到还没装 cua-driver，请先按 references/platform-install.md 引导我 1 分钟装好再开跑
+3. 执行方式：先运行 Cua 原生预检，在已授权的窗口或独立浏览器中通过页面控件操作，缺少驱动时请按 references/platform-install.md 帮我安装。无需我按 F12。
 4. 安全停顿：涉及登录分站后台和购买域名付款时，请明确停下来由我本人操作；我买完域名回复「已完成」后，请你继续自动完成域名绑定、DNS/301/免费防护配置与上线红绿灯体检！
 ```
 
@@ -92,25 +83,23 @@
 请严格阅读并执行我拖入的 ai-site-builder 技能（SKILL.md 及其同目录 scripts/、references/、templates/），帮我搭建 AI 会员代理分站：
 1. 店铺名称：XX（请把XX替换成你想起的店铺名字）
 2. 域名关键词：xiaoyu / yuai（优先便宜好记的 .com 或 .cc）
-3. 定价利润档位：高毛利稳赚档（可按需改为：标准推荐档 / 薄利走量档 / 自定义整体加 15%）
+3. 定价利润档位：高毛利档（可按需改为：标准推荐档 / 薄利走量档 / 自定义整体加 15%）
 4. 售后与联系：保留官方在线客服兜底，同时在店铺公告里补充我的个人QQ/WX：XX（请把XX替换成你自己的联系方式）
 请优先用 Cua Driver（cua-driver）或内置浏览器全自动操作网页（若未安装请先帮我一步装好 cua-driver）；需要登录后台或付款买域名时请停顿交给我操作，我完成后继续全自动完成绑域、免费防护与上线体检。
 ```
 
 ---
 
-## 四、核心能力与安全铁律
+## 四、命令行快速检查
 
-- **零额外付费**：除买一个裸域名本身注册费外，**0 隐形费用**——免费分站托管与自动发货、免费 CDN、免费自动续期 HTTPS、Spaceship 免费 WHOIS 隐私保护、防盗转移锁、DNSSEC 与免费 FreeSSL 301 重定向。
-- **双口径智能定价，绝不卖亏、绝不倒挂**：
-  - 支持 **标准推荐档（`balanced`）/ 薄利走量档（`low`）/ 高毛利稳赚档（`high`）/ 自定义利润档（`custom`）** 4 选 1；
-  - **1:1 预置极速加价**：内置 `templates/pricing-preset.json`（1:1 对齐 `renmindeai.com` 实配固定金额加价，全局 `+¥10 / +¥10 / +¥7 / +¥5` + 全站逐品固定元），支持 `--preset-only` 0.1 秒秒出与 `applyAllFast()` 约 15~25 秒极速批量写完（按分类去重、免重复搜索、自动跳过已一致项），同步附带加百分比参考，不展示易过时的静态拿货价；
-  - 内置脚本**自动兼容无代理直连与本机代理环境**（无论是否开 Clash/代理都直接跑通，无需手动加额外参数）；
-  - 实时内存核验覆盖支付宝 4% 通道费（最低档强制 `>= +5%`，填低自动警告钳位）、全规格显式填满 4 档杜绝倒挂、自动跳过 `¥9999` 占位指引、大额旗舰（`>= ¥190`）四档售价 100% 凑整为 `5` 或 `0` 尾数。
-- **3 档补差价会员裂变**：预置 `普通会员（¥0）` / `高级会员（¥99）` / `AI合伙人（¥299，勾选赠送顶级分销权）`，自用回本、招下级代理持续赚差价。
-- **零登录上线红绿灯体检**：一键验收 HTTPS 200、店铺标题、裸域 HTTP/HTTPS 双协议 301、DoH 验证 `www` CNAME 与 DNSSEC(DS)、0 测试商品露出、全站 0 价格倒挂与大额 `5/0` 尾数。
+```sh
+node scripts/cua.mjs preflight
+node scripts/render_site_config.mjs --shop-name "示例营业厅"
+node scripts/generate_pricing.mjs --preset-only
+node scripts/cua.mjs --help
+```
 
----
+离线生成仅供预览。正式写入前按[执行指南](references/cua-v2.md)生成实时计划，并核对冲突。标准档的游客、普通会员、高级会员和 AI 合伙人分别默认加 10 / 10 / 7 / 5 元。请从旧版切换到新的完整文件夹，不再运行旧的 console_*.js 文件。
 
 ## 五、目录结构
 
@@ -134,9 +123,10 @@ ai-site-builder/
 │   ├── platform-install.md            # Codex / Antigravity / DeepSeek Harness / WorkBuddy 等安装指南
 │   └── daily-ops-checklist.md         # 上线后每周 3 分钟巡检与招代理指南
 └── scripts/                           # 纯 Node.js 18+ 内置模块，零依赖免 npm install
-    ├── render_site_config.mjs         # 生成店铺文案与后台 F12 一键填表脚本
+    ├── render_site_config.mjs         # 生成店铺文案与配置
+    ├── cua.mjs                       # Cua 原生执行入口，分阶段预览、写入与复核
     ├── check_domains.mjs              # 公共 RDAP 实时批量查询域名可用性
-    ├── generate_pricing.mjs           # 实时拉取目录生成双口径防亏加价方案与批量改价脚本
+    ├── generate_pricing.mjs           # 实时拉取目录生成双口径防亏定价计划
     └── audit_site.mjs                 # 零登录全站红绿灯上线体检脚本
 ```
 
@@ -144,8 +134,8 @@ ai-site-builder/
 
 ## 六、安全与隐私声明
 
-- 本项目全部脚本均使用 Node.js 18+ 原生模块实现，**不采集、不上传任何账号密码、Cookie、支付信息或个人数据**。
-- F12 控制台批处理脚本仅操作当前已登录分站后台的表单元素，绝不向任何第三方地址发起请求。
+- 使用 Node.js 内置模块。Cua 在本机读取目标页控件，公开目录、RDAP 与 DNS 体检按需访问网络。
+- 输出目录可能包含店铺文案和联系方式，勿提交或公开。使用专用浏览器配置时注意本地登录态。
 - 登录与域名支付环节强制由用户本人在浏览器亲自完成。
 
 ---

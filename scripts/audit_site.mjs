@@ -11,6 +11,8 @@
  *      0 价格倒挂、大额(>=190)四档 100% 5/0 尾数、可选上游实时防亏底线对照（仅内存核验，不展示拿货价）
  */
 
+import {categoryItems,matrix} from './catalog.mjs';
+import {key,validatePlan} from './cua_pricing.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import http from 'node:http';
@@ -27,6 +29,7 @@ AI 会员分站零登录全自动上线体检工具（零依赖 Node.js 18+）
   node scripts/audit_site.mjs --url https://www.<分站域名> [选项]
 
 选项:
+  --plan <文件>         配合 --upstream 逐规格比对计划与实际四档售价
   --url <URL>          待体检分站地址（支持位置参数，如 https://www.example.com）
   --shop-name <名称>   期望网页标题包含的店铺名称（可选）
   --upstream <URL>     上游对照站点（可选，如 https://www.renmindeai.com，仅在内存中实时核验防亏底线）
@@ -52,7 +55,8 @@ function parseArgs(argv) {
 
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
-    if (arg === '--help' || arg === '-h') {
+    if(arg==='--plan'){opts.plan=argv[++i];if(!opts.plan)throw new Error('缺少计划路径')}
+    else if (arg === '--help' || arg === '-h') {
       opts.help = true;
     } else if (arg === '--json') {
       opts.json = true;
@@ -281,6 +285,7 @@ async function queryDoH(name, type) {
         continue;
       }
       const data = await res.json();
+      if(data.Status!==0){lastErr=p.name+' DNS status '+data.Status;continue}
       return { ok: true, provider: p.name, status: data.Status, answers: Array.isArray(data.Answer) ? data.Answer : [] };
     } catch (err) {
       lastErr = `${p.name}: ${err.message}`;
@@ -301,14 +306,6 @@ function flattenCategories(nodes, out = []) {
   return out;
 }
 
-function normalizeMatrix(raw) {
-  if (Array.isArray(raw)) return raw;
-  if (raw && typeof raw === 'object') {
-    if (Array.isArray(raw.cells)) return [raw];
-    return Object.values(raw).filter((x) => x && typeof x === 'object' && Array.isArray(x.cells));
-  }
-  return [];
-}
 
 function isMultipleOf5(n) {
   const r = Math.round(n);
@@ -336,16 +333,15 @@ async function fetchCatalogDetails(baseOrigin) {
   if (!catRes.ok) throw new Error(`获取分类接口失败: HTTP ${catRes.status}`);
   const catJson = await catRes.json();
   const categories = flattenCategories(catJson.data || []);
+  if(Number(catJson.code)===0||!categories.length)throw new Error('分类列表不完整');
 
   const itemMap = new Map();
   for (const cat of categories) {
-    const listRes = await fetchWithTimeout(
-      `${baseOrigin}/user/api/index/commodity?categoryId=${encodeURIComponent(cat.id)}&page=1&limit=100`,
-      { headers: { Accept: 'application/json' } }
-    );
-    if (!listRes.ok) continue;
-    const listJson = await listRes.json();
-    const rows = Array.isArray(listJson.data) ? listJson.data : [];
+    const rows = await categoryItems(baseOrigin,cat.id,async url=>{
+      const r=await fetchWithTimeout(url,{headers:{Accept:'application/json'}});
+      if(!r.ok)throw new Error('分类 '+cat.id+' HTTP '+r.status);
+      return r.json();
+    });
     for (const r of rows) {
       const id = Number(r.id);
       if (!Number.isFinite(id)) continue;
@@ -361,11 +357,12 @@ async function fetchCatalogDetails(baseOrigin) {
       `${baseOrigin}/user/api/index/commodityDetail?commodityId=${encodeURIComponent(item.id)}`,
       { headers: { Accept: 'application/json' } }
     );
-    if (!dRes.ok) return { ...item, offline: true, data: null };
+    if (!dRes.ok) throw new Error('商品 '+item.id+' HTTP '+dRes.status);
     const dJson = await dRes.json();
-    if (!dJson || dJson.code === 0 || !dJson.data) {
-      return { ...item, offline: true, data: null };
+    if (!dJson || Number(dJson.code) === 0 || !dJson.data) {
+      throw new Error('商品明细不可用 '+item.id);
     }
+    matrix(dJson.data.level_price_compare_matrix);
     return { ...item, offline: false, data: dJson.data };
   });
 
@@ -383,7 +380,7 @@ function buildMarkdownReport(summary) {
     '',
     `- 检查站点：\`${summary.target.origin}\``,
     `- 验收时间：${summary.checkedAt}`,
-    `- 总结论：**${summary.overall === 'PASS' ? '🟢 全部通过，可对外推广' : summary.overall === 'WARN' ? '🟡 基本可用（含告警项需关注）' : '🔴 存在阻断项，请先修复再上线'}**`,
+    `- 总结论：**${summary.overall === 'PASS' ? '🟢 本轮检查通过' : summary.overall === 'WARN' ? '🟡 仍有未核实项目' : '🔴 存在阻断项，请先修复再上线'}**`,
     '',
     '## 检查项明细',
     '',
@@ -483,7 +480,9 @@ async function main() {
         const hasTargetIp =
           (targetARes.ok && targetARes.answers.some((a) => a.type === 1)) ||
           (targetAAAARes.ok && targetAAAARes.answers.some((a) => a.type === 28));
-        if (hasTargetIp) {
+        if (!hasTargetIp && (!targetARes.ok || !targetAAAARes.ok)){
+          checks.push({name:'DNS www CNAME 解析',status:'WARN',detail:'节点查询异常，无法确定 CNAME 目标是否生效'});
+        } else if (hasTargetIp) {
           checks.push({
             name: 'DNS www CNAME 解析',
             status: 'PASS',
@@ -493,7 +492,7 @@ async function main() {
           checks.push({
             name: 'DNS www CNAME 解析',
             status: 'FAIL',
-            detail: `${target.wwwHost} CNAME 已生效，但 CDN 目标暂未解析出 A/AAAA 节点 IP（属平台 CDN 节点同步延迟或分配异常，非 Spaceship 配置错误）`
+            detail: `${target.wwwHost} CNAME 已生效，但 CDN 目标暂未解析出 A/AAAA 节点 IP（请核对记录目标及 CDN 下发情况）`
           });
           issues.push(
             `${target.wwwHost} 的 CNAME 已生效，但平台分配的 CDN 目标暂未下发 A/AAAA IP，会导致「申请 HTTPS 证书」失败；请等待 5~15 分钟重试，或联系右下角在线客服刷新/重新分配 CDN 节点`
@@ -553,19 +552,28 @@ async function main() {
       }
 
       // 若提供上游对照，加载上游 AI合伙人成本映射
+      const expected=new Map();
+      if(opts.plan){
+        const plan=JSON.parse(fs.readFileSync(opts.plan,'utf8'));
+        validatePlan(plan);
+        for(const p of plan.products)for(const spec of p.specs)if(!spec.skipped)expected.set(key(p.id,spec.specName),spec.applyValues);
+      }
       const upstreamCostMap = new Map();
       if (opts.upstream) {
         const up = normalizeSiteUrl(opts.upstream);
+        if(up.origin===target.origin)throw new Error('上游和待验收站点不能相同');
         if (up.origin !== target.origin) {
           const upCat = await fetchCatalogDetails(up.origin);
           for (const d of upCat.activeDetails) {
-            const mat = normalizeMatrix(d.data.level_price_compare_matrix);
+            const mat = matrix(d.data.level_price_compare_matrix);
             for (const row of mat) {
-              const specKey = `${d.id}::${String(row.spec || '默认规格').trim()}`;
+
               const prices = (row.cells || []).map((c) => Number(c?.price)).filter((n) => Number.isFinite(n));
               if (prices.length > 0) {
                 const cost = prices.length >= 4 ? prices[3] : Math.min(...prices);
-                upstreamCostMap.set(specKey, cost);
+                const k=key(d.id,row.spec);
+                if(upstreamCostMap.has(k))throw new Error('上游规格重复');
+                if(cost<9999)upstreamCostMap.set(k,cost);
               }
             }
           }
@@ -573,6 +581,9 @@ async function main() {
       }
 
       // 5. 全站分站标识、会员价展示、防倒挂、大额 5/0 尾数与防亏核验
+      const seen=new Set();
+      if(opts.upstream&&!upstreamCostMap.size)throw new Error('无有效上游规格');
+      if(opts.plan&&!opts.upstream)throw new Error('--plan 需要独立的 --upstream');
       let substationOk = 0;
       let memberPriceShown = 0;
       let totalSpecs = 0;
@@ -586,7 +597,7 @@ async function main() {
         if (Number(d.is_substation) === 1) substationOk++;
         if (Number(d.show_member_level_prices) === 1) memberPriceShown++;
 
-        const mat = normalizeMatrix(d.level_price_compare_matrix);
+        const mat = matrix(d.level_price_compare_matrix);
         for (const row of mat) {
           const specLabel = String(row.spec || '默认规格').trim();
           const prices = (row.cells || []).map((c) => Number(c?.price)).filter((n) => Number.isFinite(n));
@@ -616,19 +627,34 @@ async function main() {
           }
 
           // 上游防亏检测（如指定不同主机上游）
-          const specKey = `${item.id}::${specLabel}`;
+          const specKey = key(item.id,specLabel);
+          if(seen.has(specKey))throw new Error('规格重复 '+specKey);
+          seen.add(specKey);
+          if(opts.upstream&&!upstreamCostMap.has(specKey))throw new Error('无法对照上游 '+specKey);
+          if(opts.plan){
+            const base=upstreamCostMap.get(specKey);
+            const values=expected.get(specKey);
+            if(!values || values.some((v,i)=>{
+              const amount=String(v).endsWith('%')?base*parseFloat(v)/100:Number(v);
+              return Math.round(prices[i]*100)!==Math.round((base+amount+1e-9)*100);
+            }))throw new Error('实售四档与计划不符 '+specKey);
+          }
           if (upstreamCostMap.has(specKey)) {
             const upCost = upstreamCostMap.get(specKey);
             const lowestPrice = Math.min(...prices);
-            if (upCost < 9999 && lowestPrice + 1e-6 < upCost * 1.04) {
+            if (upCost < 9999 && lowestPrice + 1e-6 < Math.round((upCost * 1.05 + Number.EPSILON)*100)/100) {
               lossRiskViolations.push(
-                `ID ${item.id}「${item.name}」[${specLabel}] 最低档售价 ¥${lowestPrice} 低于实时保本底线（未覆盖 4% 支付通道费）`
+                `ID ${item.id}「${item.name}」[${specLabel}] 最低档售价 ¥${lowestPrice} 低于实时保本底线（未达到 5% 加价标准）`
               );
             }
           }
         }
       }
 
+      if(!seen.size)throw new Error('没有可核验的有效规格');
+      for(const k of [...expected.keys(),...upstreamCostMap.keys()])if(!seen.has(k))throw new Error('缺少在售规格 '+k);
+      if(!opts.plan || !opts.upstream) checks.push({name:'计划一致性',status:'WARN',detail:'未提供 --plan 与 --upstream，仅完成单站检查'});
+      else checks.push({name:'计划一致性',status:'PASS',detail:'已匹配 '+seen.size+' 个规格的完整四档'});
       const activeCount = catalog.activeDetails.length;
       catalogStats = {
         activeProducts: activeCount,
@@ -712,15 +738,15 @@ async function main() {
       }
       const overallText =
         overall === 'PASS'
-          ? '🟢 全部绿灯通过！可以放心对外推广上线！'
+          ? '🟢 本次检查项均通过。'
           : overall === 'WARN'
-            ? '🟡 主体可用，存在少量建议优化项。'
+            ? '🟡 仍有未核实项目，请复核后再上线。'
             : '🔴 存在未通过项，请按上方提示修复后复测。';
       console.log(`\n最终结论：${overallText}`);
       if (opts.report) console.log(`报告已写入：${path.resolve(process.cwd(), opts.report)}`);
     }
 
-    process.exit(hasFail ? 1 : 0);
+    process.exit(hasFail ? 1 : hasWarn ? 2 : 0);
   } catch (err) {
     console.error(`❌ 体检执行失败: ${err.message}`);
     process.exit(1);

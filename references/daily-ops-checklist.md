@@ -8,7 +8,7 @@
 
 ### 第 1 分钟：一键跑上线体检脚本
 ```bash
-node scripts/audit_site.mjs --url https://www.<你的域名> --shop-name "<你的店铺名称>" --upstream https://www.renmindeai.com
+node scripts/audit_site.mjs --url https://www.<你的域名> --shop-name "<你的店铺名称>" --upstream https://www.renmindeai.com --plan ./ai-site-output/pricing-plan.json
 ```
 核对全部绿灯：
 - 首页 HTTPS 200 且响应正常
@@ -22,7 +22,7 @@ node scripts/audit_site.mjs --url https://www.<你的域名> --shop-name "<你�
   ```bash
   node scripts/generate_pricing.mjs --upstream https://www.renmindeai.com --margin-profile balanced --markup-mode amount --out-dir ./ai-site-output
   ```
-  然后按 Mode A 或 Mode B 同步更新新品加价即可。
+  然后按 [Cua 执行指南](cua-v2.md) 同步更新新品加价即可。
 
 ### 第 3 分钟：检查后台收益与提现
 - 登录 `https://www.renmindeai.com/user/business/index` 查看本周订单流水、会员升级收入与可提现余额。
@@ -48,4 +48,4 @@ node scripts/audit_site.mjs --url https://www.<你的域名> --shop-name "<你�
 - `高级会员`（¥99）→ 高频自用客户升级，你直接赚升级费
 - `AI合伙人`（¥299，勾选赠送顶级分销权限）→ 想做副业的客户一键升级成你的下级代理：
   1. **第一份钱**：他升级 AI 合伙人的会员费（扣除极低平台手续费后）直接进你账；
-  2. **第二份钱**：你可以直接把这套 `ai-site-builder` 技能包发给他，让他 20 分钟也搭出自己的营业厅，以后他每出一单你都能持续赚分销差价！
+  2. **第二份钱**：你可以直接把这套 `ai-site-builder` 技能包发给他，让他也能搭出自己的营业厅，以后他每出一单你都能持续赚分销差价！
